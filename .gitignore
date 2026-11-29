@@ -6,6 +6,8 @@ dist/
 __pycache__/
 *.class
 fatyzzz-engine/package/*.dylib
+fatyzzz-engine/package/*.dll
+fatyzzz-engine/package/*.so
 fatyzzz-engine/native/*.dylib
 fatyzzz-engine/native/test/harness
 fatyzzz-engine/native/test/fuzz

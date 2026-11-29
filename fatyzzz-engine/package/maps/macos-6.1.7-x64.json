@@ -1,0 +1,396 @@
+{
+  "format": "bml-native-map-v1",
+  "mod": "fatyzzz-engine",
+  "engine": {
+    "key": "macos-6.1.7-x64",
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "x86_64",
+    "binary": "BitwigAudioEngine-X64-AVX2",
+    "sha256": "415391c146cfec6d3857aa80c5791c61805b0ef602892fde78ba51d6b9ba51cc",
+    "uuid": "69FA3A09-CD46-3C20-8A32-EBE4541582A7"
+  },
+  "classes": {
+    "Slice2TimeStrechWorker": {
+      "rtti": "N3flt4core22Slice2TimeStrechWorkerE",
+      "vtable": "0x461cad0",
+      "entries": 5,
+      "slots": {
+        "0": {
+          "rva": "0x1e1c5d0",
+          "name": "~Slice2TimeStrechWorker (D1)",
+          "prologue": "55 48 89 e5 5d c3 66 2e 0f 1f 84 00 00 00 00 00",
+          "size": 16,
+          "contains": [
+            "5d c3"
+          ]
+        },
+        "1": {
+          "rva": "0x1e1c5e0",
+          "name": "~Slice2TimeStrechWorker (D0)",
+          "prologue": "55 48 89 e5 5d e9 ?? ?? ?? ?? 66 0f 1f 44 00 00",
+          "size": 16,
+          "contains": [
+            "5d e9"
+          ]
+        },
+        "2": {
+          "rva": "0x1e1c5f0",
+          "name": "reset",
+          "prologue": "55 48 89 e5 c5 f8 57 c0 c5 fc 11 87 f0 03 08 00 c5 fa 10 05 ?? ?? ?? ?? c5 f8 13 87 24 04 08 00",
+          "size": 176,
+          "swap": true
+        },
+        "3": {
+          "rva": "0x1e1c6a0",
+          "name": "render",
+          "prologue": "55 48 89 e5 41 57 41 56 41 55 41 54 53 50 b8 f8 20 00 00 e8 ?? ?? ?? ?? 48 29 c4 58 4c 89 85 28 df ff ff",
+          "size": 4608,
+          "contains": [
+            "b8 ?? 20 00 00 e8",
+            "48/fb 63 47/c7 10",
+            "1f 85 eb 51",
+            "d3 4d 62 10"
+          ],
+          "swap": true
+        },
+        "4": {
+          "rva": "0x1e10870",
+          "name": "hook",
+          "prologue": "55 48 89 e5 5d c3 66 2e 0f 1f 84 00 00 00 00 00",
+          "size": 16,
+          "same_as": "InterpolatingTimeStrechWorker[4]"
+        }
+      }
+    },
+    "InterpolatingTimeStrechWorker": {
+      "rtti": "N3flt4core29InterpolatingTimeStrechWorkerE",
+      "vtable": "0x461ccf8",
+      "entries": 6,
+      "slots": {
+        "3": {
+          "rva": "0x1e1fed0",
+          "name": "render",
+          "prologue": "55 48 89 e5 41 57 41 56 41 55 41 54 53 50 b8 78 20 00 00 e8 ?? ?? ?? ?? 48 29 c4 58 48 89 95 98 df ff ff",
+          "size": 896
+        },
+        "4": {
+          "rva": "0x1e10870",
+          "name": "hook",
+          "prologue": "55 48 89 e5 5d c3 66 2e 0f 1f 84 00 00 00 00 00",
+          "size": 16
+        }
+      }
+    }
+  },
+  "functions": {
+    "writer": {
+      "rva": "0x1e10950",
+      "called_by": "Slice2TimeStrechWorker[3]",
+      "note": "writer(out, n, L, R): push rbp ; mov rbp,rsp ; push rbx ; vmovsd xmm0,[rdi+0x20] (stereo matrix identity test)",
+      "prologue": "55 48 89 e5 53 c5 fb 10 47 20",
+      "size": 816
+    },
+    "fetch": {
+      "rva": "0x1e1d8a0",
+      "called_by": "Slice2TimeStrechWorker[3]",
+      "min_calls": 3,
+      "note": "fetch(this+0x18 cache, src, pos 32.32, channel) -> xmm0",
+      "prologue": "55 48 89 e5 41 57 41 56 41 55 41 54 53 48 83 ec",
+      "size": 1264
+    }
+  },
+  "fields": {
+    "worker.sample_rate": {
+      "offset": "0x10",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "48/fb 63 47/c7 10"
+        ]
+      },
+      "x86_access": {
+        "width": "dword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 1
+      }
+    },
+    "worker.source_cache": {
+      "offset": "0x18",
+      "note": "lea rN,[r13+0x18]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "49/fb 8d 45/c7 18"
+        ]
+      },
+      "x86_access": {
+        "width": "lea",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 1
+      }
+    },
+    "worker.state": {
+      "offset": "0x80000",
+      "note": "x86 addresses each state field as [this + 0x80xxx]; no base register. Evidence: reset clears [rdi+0x803f0]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "f0 03 08 00"
+        ]
+      }
+    },
+    "worker.state.clock": {
+      "offset": "0x803f0",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "f0 03 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 3
+      }
+    },
+    "worker.state.pos_a": {
+      "offset": "0x803f8",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "f8 03 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 7
+      }
+    },
+    "worker.state.pos_c": {
+      "offset": "0x80400",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "00 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 5
+      }
+    },
+    "worker.state.pos_b": {
+      "offset": "0x80408",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "08 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 4
+      }
+    },
+    "worker.state.loop_start": {
+      "offset": "0x80410",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "10 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 3
+      }
+    },
+    "worker.state.end_a": {
+      "offset": "0x80418",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "18 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 2
+      }
+    },
+    "worker.state.fast_a": {
+      "offset": "0x80420",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "20 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "byte",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 5
+      }
+    },
+    "worker.state.fast_b": {
+      "offset": "0x80421",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "21 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "byte",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 3
+      }
+    },
+    "worker.state.gate": {
+      "offset": "0x80422",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "22 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "byte",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 7
+      }
+    },
+    "worker.state.gain_a": {
+      "offset": "0x80424",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "24 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "dword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 6
+      }
+    },
+    "worker.state.gain_b": {
+      "offset": "0x80428",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "28 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "dword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 7
+      }
+    },
+    "worker.state.next": {
+      "offset": "0x80430",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "30 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 5
+      }
+    },
+    "worker.state.start": {
+      "offset": "0x80438",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "38 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "qword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 2
+      }
+    },
+    "worker.state.tail": {
+      "offset": "0x80440",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "40 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "dword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 1
+      }
+    },
+    "worker.state.b_on": {
+      "offset": "0x80444",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "44 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "byte",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 3
+      }
+    },
+    "worker.state.tail_on": {
+      "offset": "0x80445",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "45 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "byte",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 1
+      }
+    },
+    "worker.state.c_on": {
+      "offset": "0x80446",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "46 04 08 00"
+        ]
+      },
+      "x86_access": {
+        "width": "byte",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 4
+      }
+    },
+    "source.slice_mode": {
+      "offset": "0x40088",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "88 00 04 00"
+        ]
+      },
+      "x86_access": {
+        "width": "dword",
+        "in": "Slice2TimeStrechWorker[3]",
+        "count": 2
+      }
+    }
+  }
+}

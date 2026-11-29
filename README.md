@@ -27,7 +27,7 @@ Each release also has one ZIP per mod, `<mod-id>-<version>.zip`, the same file f
 | [Audio Editor: fatyzzz Tempo](fatyzzz-tempo/) | 0.1.0 | Whole-BPM tempo detection for loops, from tags, file names or onsets. |
 | [Audio Editor: fatyzzz Trim](fatyzzz-trim/) | 0.1.0 | Removes the MP3/AAC encoder gap on import; Trim Silence actions. |
 | [Audio Editor: fatyzzz Slice](fatyzzz-slice/) | 0.1.0 | Click-free slice joins, a per-slice Transient Envelope and Slice to Events with Fades. |
-| [Audio Editor: fatyzzz Beats+ Slice](fatyzzz-engine/) | 0.1.0-dev.1 | Experimental, macOS Apple Silicon only: a Beats+ tail for slowed-down Slice mode. |
+| [Audio Editor: fatyzzz Beats+ Slice](fatyzzz-engine/) | 0.1.1 | Experimental: a Beats+ tail for slowed-down Slice mode. macOS and Windows x64 tested, Linux x64 untested. |
 | [Arranger: fatyzzz Default Track](fatyzzz-default-track/) | 0.1.0-dev.1 | Experimental: new empty tracks get the track preset you chose. |
 | [Other: fatyzzz Devtools](fatyzzz-devtools/) | 0.1.0-dev.1 | Experimental, for mod developers: lets a local script drive Bitwig for automated tests. Off by default. |
 
@@ -36,8 +36,9 @@ Each folder has a README with where to find the mod in Bitwig, its settings and 
 ## Requirements
 
 - Bitwig Studio 6.1.x with Patchbay. Built and tested on Bitwig Studio 6.1.7 for macOS.
-- Windows and Linux should work through Patchbay's name maps but are untested.
-- Beats+ Slice ships a native library for macOS on Apple Silicon only; on other systems it does nothing.
+- Windows and Linux should work through Patchbay's name maps but are untested, except Beats+ Slice (below).
+- Beats+ Slice ships a native library for the audio engine: tested live on macOS Apple Silicon and Windows x64;
+  on Linux x64 it hooks into the engine but audio is not verified; Intel Macs are included but untested.
 
 ## Building from source
 
@@ -51,7 +52,8 @@ tools/install.sh fatyzzz-transients    # copy a build into your Patchbay install
 ```
 
 Build mods that others depend on first (fatyzzz-transients before tempo and trim). For Beats+ Slice run
-`fatyzzz-engine/native/build.sh` before `tools/build.sh fatyzzz-engine`. Most mods have an offline self-test in
+`fatyzzz-engine/native/build.sh` before `tools/build.sh fatyzzz-engine` (it builds the Apple Silicon library; the
+Windows, Linux and Intel libraries come prebuilt in the release zip). Most mods have an offline self-test in
 `<mod>/test/run.sh`.
 
 ## Credits

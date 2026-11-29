@@ -1,0 +1,424 @@
+{
+  "format": "bml-native-map-v1",
+  "mod": "fatyzzz-engine",
+  "engine": {
+    "key": "windows-6.1.2-x64",
+    "bitwig_version": "6.1.2",
+    "platform": "windows",
+    "architecture": "x86_64",
+    "binary": "BitwigAudioEngine-X64-AVX2.exe",
+    "sha256": "8721daca546ee09d89ee3960dcdf0d2bcfd2a276ec4894b4a76526ed242adb8f",
+    "pe": {
+      "timestamp": "0x6aabfeca",
+      "size_of_image": "0xe178000",
+      "checksum": "0x46a551d",
+      "image_base": "0x140000000"
+    }
+  },
+  "classes": {
+    "Slice2TimeStrechWorker": {
+      "rtti": ".?AVSlice2TimeStrechWorker@core@flt@@",
+      "vtable": "0x3263480",
+      "entries": 4,
+      "slots": {
+        "0": {
+          "rva": "0x8d7720",
+          "name": "scalar deleting destructor",
+          "prologue": "56 48 83 ec 20 48 89 ce f6 c2 01",
+          "contains": [
+            "ba 50 04 08 00"
+          ],
+          "note": "mov edx,0x80450 = object size for the sized operator delete"
+        },
+        "1": {
+          "rva": "0x8d68a0",
+          "name": "reset",
+          "prologue": "c5 f8 57 c0 c5 fc 11 81 f0 03 08 00",
+          "size": 168,
+          "swap": true
+        },
+        "2": {
+          "rva": "0x8d6950",
+          "name": "render",
+          "prologue": "41 57 41 56 41 55 41 54 56 57 55 53 b8 38 21 00 00 e8 ?? ?? ?? ?? 48 29 c4",
+          "swap": true,
+          "contains": [
+            "b8 38 21 00 00",
+            "48 63 49 10",
+            "48 69 c1 1f 85 eb 51",
+            "48 69 d2 d3 4d 62 10"
+          ]
+        },
+        "3": {
+          "rva": "0x2f70",
+          "name": "hook",
+          "prologue": "c3",
+          "size": 1,
+          "same_as": "InterpolatingTimeStrechWorker[4]"
+        }
+      }
+    },
+    "InterpolatingTimeStrechWorker": {
+      "rtti": ".?AVInterpolatingTimeStrechWorker@core@flt@@",
+      "vtable": "0x32635c0",
+      "entries": 5,
+      "slots": {
+        "4": {
+          "rva": "0x2f70",
+          "name": "hook"
+        }
+      }
+    }
+  },
+  "functions": {
+    "fetch": {
+      "rva": "0x8d7750",
+      "called_by": "Slice2TimeStrechWorker[2]",
+      "min_calls": 3,
+      "calls": 18,
+      "note": "fetch(this+0x18 cache, src, pos 32.32, channel) -> xmm0; rings at cache+0x10 + ch*0x40000",
+      "prologue": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 ec 78 44 89 4c 24 64 48 89 cf 4c 89 44 24 70 4d 89 c5 49 c1 fd 20 49 8d 6d 09 48 3b 69 08",
+      "args": {
+        "ch=r9d (int)": "44 89 4c 24 64",
+        "cache=rcx kept": "48 89 cf",
+        "cache->written [rcx+8]": "48 3b 69 08",
+        "pos=r8 (int64)": "4d 89 c5",
+        "src=rdx kept": "49 89 d6",
+        "refill chunk 0x800": "41 b8 00 08 00 00",
+        "ring index & 0xffff": "45 0f b7 d0",
+        "ring ch0 at cache+0x10": "c4 a1 7a 11 44 97 10",
+        "ring ch1 at cache+0x40010": "c4 a1 7a 11 84 97 10 00 04 00"
+      },
+      "size_info": 1312
+    },
+    "writer": {
+      "rva": "0x8ca430",
+      "called_by": "Slice2TimeStrechWorker[2]",
+      "min_calls": 1,
+      "calls": 1,
+      "note": "writer(out, n, L, R): out = {int size, int w, float *buf, double m[8]} (FakeOut)",
+      "prologue": "56 53 48 81 ec 98 00 00 00 c5 79 29 b4 24 80 00 00 00 c5 79 29 6c 24 70 c5 78 29 64 24 60 c5 79 29 5c 24 50 c5 79 29 54 24 40 c5 78 29 4c 24 30 c5 78 29 44 24 20 c5 f8 29 7c 24 10 c5 f8 29 34 24 c5 7b 10 49 20",
+      "args": {
+        "n=edx (int)": "85 d2",
+        "out->size [rcx]": "4c 63 19",
+        "out->w [rcx+4]": "4c 63 51 04",
+        "out->buf [rcx+8]": "4c 8b 51 08",
+        "L=r8 floats": "c4 c1 7a 10 04 90",
+        "R=r9 floats": "c4 c1 7a 10 04 91",
+        "out->m[0] [rcx+0x10]": "c5 f9 2e 41 10",
+        "out->m[1] [rcx+0x18]": "c5 fb 10 51 18",
+        "out->m[2] [rcx+0x20]": "c5 7b 10 49 20",
+        "out->m[3] [rcx+0x28]": "c5 fb 10 49 28",
+        "out->m[4] [rcx+0x30]": "c5 f9 2e 41 30",
+        "out->m[5] [rcx+0x38]": "c5 fb 10 49 38",
+        "out->m[6] [rcx+0x40]": "c5 f9 2e 49 40",
+        "out->m[7] [rcx+0x48]": "c5 f9 2e 49 48"
+      },
+      "size_info": 744
+    }
+  },
+  "fields": {
+    "worker.sample_rate": {
+      "offset": "0x10",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "48 63 49 10"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 1,
+        "first": "movsxd rcx, dword ptr [rcx + 0x10]"
+      }
+    },
+    "worker.source_cache": {
+      "offset": "0x18",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "4d 8d 7e 18"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 1,
+        "first": "lea r15, [r14 + 0x18]"
+      }
+    },
+    "worker.state": {
+      "offset": "0x80000",
+      "folded": true,
+      "note": "x64 has no base register for the state block: every access is [this+0x80xxx]"
+    },
+    "worker.state.clock": {
+      "offset": "0x803f0",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "49 83 be f0 03 08 00 00",
+          "49 8b 86 f0 03 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 3,
+        "first": "cmp qword ptr [r14 + 0x803f0], 0x0"
+      }
+    },
+    "worker.state.pos_a": {
+      "offset": "0x803f8",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "49 89 8e f8 03 08 00",
+          "49 8b 8e f8 03 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 6,
+        "first": "mov qword ptr [r14 + 0x803f8], rcx"
+      }
+    },
+    "worker.state.pos_c": {
+      "offset": "0x80400",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "49 8b 96 00 04 08 00",
+          "49 89 8e 00 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 4,
+        "first": "mov rdx, qword ptr [r14 + 0x80400]"
+      }
+    },
+    "worker.state.pos_b": {
+      "offset": "0x80408",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "4d 8b a6 08 04 08 00",
+          "49 01 ae 08 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 4,
+        "first": "mov r12, qword ptr [r14 + 0x80408]"
+      }
+    },
+    "worker.state.loop_start": {
+      "offset": "0x80410",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "49 8b 8e 10 04 08 00",
+          "49 89 86 10 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 3,
+        "first": "mov rcx, qword ptr [r14 + 0x80410]"
+      }
+    },
+    "worker.state.end_a": {
+      "offset": "0x80418",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "49 89 8e 18 04 08 00",
+          "49 8b 8e 18 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 2,
+        "first": "mov qword ptr [r14 + 0x80418], rcx"
+      }
+    },
+    "worker.state.fast_a": {
+      "offset": "0x80420",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 0f 93 86 20 04 08 00",
+          "41 88 86 20 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 4,
+        "first": "setae byte ptr [r14 + 0x80420]"
+      }
+    },
+    "worker.state.fast_b": {
+      "offset": "0x80421",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 0f b6 86 21 04 08 00",
+          "41 88 96 21 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 3,
+        "first": "movzx eax, byte ptr [r14 + 0x80421]"
+      }
+    },
+    "worker.state.gate": {
+      "offset": "0x80422",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 0f b6 86 22 04 08 00",
+          "41 c6 86 22 04 08 00 01"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 6,
+        "first": "movzx eax, byte ptr [r14 + 0x80422]"
+      }
+    },
+    "worker.state.gain_a": {
+      "offset": "0x80424",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "c4 c1 79 13 86 24 04 08 00",
+          "c4 c1 7a 10 86 24 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 6,
+        "first": "vmovlpd qword ptr [r14 + 0x80424], xmm0"
+      }
+    },
+    "worker.state.gain_b": {
+      "offset": "0x80428",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "c4 c1 32 58 86 28 04 08 00",
+          "c4 c1 7a 11 86 28 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 6,
+        "first": "vaddss xmm0, xmm9, dword ptr [r14 + 0x80428]"
+      }
+    },
+    "worker.state.next": {
+      "offset": "0x80430",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "4d 89 86 30 04 08 00",
+          "49 8b 86 30 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 5,
+        "first": "mov qword ptr [r14 + 0x80430], r8"
+      }
+    },
+    "worker.state.start": {
+      "offset": "0x80438",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "49 8b 96 38 04 08 00",
+          "49 89 8e 38 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 2,
+        "first": "mov rdx, qword ptr [r14 + 0x80438]"
+      }
+    },
+    "worker.state.tail": {
+      "offset": "0x80440",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 8b 96 40 04 08 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 1,
+        "first": "mov edx, dword ptr [r14 + 0x80440]"
+      }
+    },
+    "worker.state.b_on": {
+      "offset": "0x80444",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 80 be 44 04 08 00 01",
+          "41 c6 86 44 04 08 00 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 3,
+        "first": "cmp byte ptr [r14 + 0x80444], 0x1"
+      }
+    },
+    "worker.state.tail_on": {
+      "offset": "0x80445",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 80 be 45 04 08 00 00",
+          "66 41 c7 86 45 04 08 00 01 01"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 3,
+        "first": "cmp byte ptr [r14 + 0x80445], 0x0"
+      }
+    },
+    "worker.state.c_on": {
+      "offset": "0x80446",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "41 80 be 46 04 08 00 00",
+          "41 c6 86 46 04 08 00 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 4,
+        "first": "cmp byte ptr [r14 + 0x80446], 0x0"
+      }
+    },
+    "source.slice_mode": {
+      "offset": "0x40088",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "44 8b 93 88 00 04 00",
+          "44 8b 8b 88 00 04 00"
+        ]
+      },
+      "x64_access": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "count": 2,
+        "first": "mov r10d, dword ptr [rbx + 0x40088]"
+      }
+    }
+  }
+}
