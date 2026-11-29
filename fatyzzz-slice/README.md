@@ -1,0 +1,67 @@
+# Audio Editor: fatyzzz Slice
+
+Takes the clicks and thumps out of Bitwig's **Slice** stretch mode, kicks and bass included, and adds a **Transient Envelope** like Ableton's Beats mode. Playback only: the project is not changed. Also adds **Slice to Events with Fades** to the audio event right-click menu, and picks a Slice tail for newly imported audio.
+
+## How it works
+
+Slice mode plays every slice unstretched from its onset and switches to the next slice at the next slot. When the tempo doesn't match the file, a slice is either cut while it still sounds (sped up) or runs out before the next one (slowed down). Both are hard edges, and a short fixed fade cuts a kick's low end mid-cycle, which thumps.
+
+This mod plans each join from the audio's low end:
+
+- **Seamless joins are left alone.** If the tempo matches, nothing changes.
+- **Cut, sped up:** the outgoing slice fades out over part of a cycle of its low end, ending right at the switch.
+- **Gap, slowed down, tail None:** the tail fades out over its low-end cycle, ending on a zero crossing before its audio runs out. No abrupt end to a kick tail.
+- **No fade-in on the attack.** The next slice starts at full gain, so drum hits stay sharp. Only a slice that starts far from zero gets a tiny ramp, and a slice that starts inside a held note, such as a bass line, gets a short fade-in.
+- **Loop fill, Grain or Ping-pong, slowed down:** the engine's fill stays at full gain and fades out just before the switch, where the next hit masks it.
+- **No low end**, such as hats and snares: every fade-out is 2 ms, so hats stay crisp.
+- **Transient Envelope** (0 to 100, 100 is off): every slice decays to silence over the rest of its length, keeping the first 5 ms, as in Ableton's Beats mode.
+
+The file is decoded once in the background. Until then, the first play after loading uses a safe 5 ms fade-out.
+
+**Slice to Events with Fades** (right-click on audio events) does the same on real events: one RAW event per slice, each cut moved back to the low-end zero crossing just before the onset, with Bitwig's own event fades sized as above. Seamless joins get no fade. One undo step.
+
+## Settings
+
+Settings > Mods > fatyzzz Slice. The values are global; there is no per-clip block in the Inspector.
+
+- **Slice declick**: Off, Auto (default), Fixed.
+- **Fixed fade (ms)**: the fade-out length in Fixed mode.
+- **Max fade (ms)**: the longest Auto fade, 20 ms by default.
+- **Transient envelope**: 100 is off, the default.
+- **Tail for new audio**: Auto (default), Beats+, Bitwig default, None, Grain, Ping-pong. See below.
+- **Debug log**: logs every planned envelope and every part of Slice to Events.
+
+Bitwig's own Slice **Tail** setting in the Inspector is the same idea as Ableton's Transient Loop Mode: None is Off, Grain is close to Loop Forward, Ping-pong is Loop Back-and-Forth. **Preserve** is Bitwig's Slice division.
+
+## Tail for new audio
+
+Sets the Slice tail of audio as it is imported or dragged in from the browser or Finder. The tail is saved with the event and used whenever it is switched to Slice. Recording, copy and paste, duplicating and opening a project are not affected, so **events that already exist are never changed**. The change is part of the import's undo step.
+
+- **Auto** picks per file from its length, hits, low end and decay:
+  - Loops with clear hits (drums, stabs, plucked bass lines) and noisy grooves such as brushes and shakers: **Beats+**.
+  - Loops without clear hits but with a strong low end, such as a held bass line: **Ping-pong**, so the sub keeps its phase.
+  - Other loops without clear hits (pads, vocal phrases, drones, FX): **Grain**.
+  - Ringing one-shots with a low body (kicks, 808s, bass): **Ping-pong**.
+  - Other long ringing one-shots, held notes and soft sung words: **Grain**.
+  - Short dry hits (hats, snares, percs, dry kicks): **None**.
+- **Beats+** is the tail of the **fatyzzz Beats+ Slice** mod, saved as Ping-pong with Large grain size. Without that mod enabled, those clips play as Ping-pong.
+- **Bitwig default** is Ping-pong for everything.
+- If the analysis takes longer than 200 ms, the pick is written when it's done as its own small undo step, "Slice Tail for New Audio", and only if you haven't changed the tail meanwhile. Files the decoder can't read keep Bitwig's default.
+- Two or three log lines for one drop are normal: Bitwig can convert a dragged file more than once.
+
+## Limits
+
+- Slices, tail fill and loop points are made in Bitwig's native audio engine, which this mod can't change. So there is no true crossfade in playback and no zero-crossing control of Grain and Ping-pong loops.
+- Events on one lane can't overlap, so Slice to Events can't crossfade either; it uses the tail fade instead.
+- The tempo map is read as project beats, exact at a constant tempo.
+- Grid divisions are taken from content beat 0.
+- Reversed events are left alone. Files over 10 minutes aren't analysed and get 5 ms fades.
+- After a file is decoded, the better fades apply when Bitwig rebuilds the event's playback data, on an edit or replay.
+
+## Requires
+
+action-menu-composition-framework, notifications-framework, preferences-composition-framework. The frameworks ship with Patchbay.
+
+Self-test: `fatyzzz-slice/test/run.sh` (offline, no Bitwig, needs JDK 25).
+
+Build from source: `tools/build.sh fatyzzz-slice` (see the top-level README).

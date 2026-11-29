@@ -1,0 +1,119 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-transients",
+    "name": "Audio Editor: fatyzzz Transients",
+    "area": "Audio Editor",
+    "version": "0.1.0",
+    "author": "fatyzzz",
+    "description": "Replaces Bitwig's onset detection with a tunable detector, so onset markers, slicing and audio quantize use better onsets. Tune it in the Inspector with a live preview of the onset count.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "inspector-composition-framework",
+      "min_version": "0.3.0-dev.2"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "inspector",
+      "consumer": "inspector-composition-framework",
+      "descriptor": "inspector-blocks.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "aMZ.beI": {
+      "kind": "method",
+      "owner": "aMZ",
+      "name": "beI",
+      "descriptor": "(LJW;Ljava/util/function/Consumer;LdwF;)LdwF;"
+    },
+    "anN.Gef": {
+      "kind": "method",
+      "owner": "anN",
+      "name": "Gef",
+      "descriptor": "(Ljava/io/File;)Ljava/util/concurrent/CompletableFuture;"
+    },
+    "aoD.beI": {
+      "kind": "method",
+      "owner": "aoD",
+      "name": "beI",
+      "descriptor": "(LanN;Ljava/io/File;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;"
+    },
+    "com.bitwig.ramona.core.jyE.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/jyE",
+      "name": "beI",
+      "descriptor": "(Ljava/lang/String;[Lcom/bitwig/ramona/core/dEy;)Z"
+    },
+    "com.bitwig.ramona.core.jyE.xgz": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/jyE",
+      "name": "xgz",
+      "descriptor": "()Z"
+    }
+  },
+  "hooks": [
+    {
+      "id": "hide-block-for-notes",
+      "target": "aMZ.beI",
+      "transform": "WRAP_OBJECT_RETURN",
+      "bridge": {
+        "method": "blockBuilt",
+        "descriptor": "(LdwF;)LdwF;",
+        "args": []
+      }
+    },
+    {
+      "id": "onset-analysis",
+      "target": "anN.Gef",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "aoD.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "onsetAnalysis",
+        "descriptor": "(LaoD;LanN;Ljava/io/File;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;",
+        "args": []
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.transients.Hooks"
+  },
+  "opens": [
+    "com.bitwig.ramona.core.jyE.beI",
+    "com.bitwig.ramona.core.jyE.xgz"
+  ]
+}

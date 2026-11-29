@@ -1,0 +1,229 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-quantize",
+    "name": "Piano Roll: fatyzzz Quantize",
+    "area": "Piano Roll",
+    "version": "0.1.0",
+    "author": "fatyzzz",
+    "description": "Replaces Quantize (Q) on notes with one that keeps note lengths and has strength, swing, a catch window, triplet and other grids and overlap repair. Settings are in a Note Inspector block with a live preview.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "action-menu-composition-framework",
+      "min_version": "0.9.0-dev.4"
+    },
+    {
+      "id": "piano-roll-framework",
+      "min_version": "0.2.0-dev.1"
+    },
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "inspector-composition-framework",
+      "min_version": "0.3.0-dev.2"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    },
+    "icon_quantize": {
+      "kind": "bitwig",
+      "path": "icons/action/quantize.svg"
+    }
+  },
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "inspector",
+      "consumer": "inspector-composition-framework",
+      "descriptor": "inspector-blocks.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "bju.yy": {
+      "kind": "method",
+      "owner": "bju",
+      "name": "yy",
+      "descriptor": "()V"
+    },
+    "GRp.wRK": {
+      "kind": "method",
+      "owner": "GRp",
+      "name": "wRK",
+      "descriptor": "()V"
+    },
+    "bju.wGt": {
+      "kind": "method",
+      "owner": "bju",
+      "name": "wGt",
+      "descriptor": "(LdwF;)V"
+    },
+    "com.bitwig.flt.widget.core.timeline.RG2.JrT": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/widget/core/timeline/RG2",
+      "name": "JrT",
+      "descriptor": "()LdwF;"
+    },
+    "com.bitwig.flt.widget.core.timeline.RG2.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/widget/core/timeline/RG2",
+      "name": "beI",
+      "descriptor": "(I)V"
+    },
+    "Muq.wRK": {
+      "kind": "method",
+      "owner": "Muq",
+      "name": "wRK",
+      "descriptor": "()V"
+    },
+    "Muq.yBC": {
+      "kind": "method",
+      "owner": "Muq",
+      "name": "yBC",
+      "descriptor": "()V"
+    },
+    "aMZ.beI": {
+      "kind": "method",
+      "owner": "aMZ",
+      "name": "beI",
+      "descriptor": "(LJW;Ljava/util/function/Consumer;LdwF;)LdwF;"
+    }
+  },
+  "hooks": [
+    {
+      "id": "quantize-again-editor",
+      "target": "bju.yy",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "editor",
+        "descriptor": "(Lbju;)V",
+        "args": [
+          "this"
+        ]
+      }
+    },
+    {
+      "id": "quantize-again-run",
+      "target": "bju.yy",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEINTERFACE",
+        "target": "GRp.wRK",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "quantize",
+        "descriptor": "(LGRp;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "quantize-dialog-editor",
+      "target": "bju.wGt",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "opening",
+        "descriptor": "(Lbju;)V",
+        "args": [
+          "this"
+        ]
+      }
+    },
+    {
+      "id": "quantize-dialog-rows",
+      "target": "com.bitwig.flt.widget.core.timeline.RG2.JrT",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "rows",
+        "descriptor": "(LdwF;Lcom/bitwig/flt/widget/core/timeline/RG2;)LdwF;",
+        "args": [
+          "this"
+        ]
+      }
+    },
+    {
+      "id": "quantize-dialog-ok",
+      "target": "com.bitwig.flt.widget.core.timeline.RG2.beI",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "button",
+        "descriptor": "(Lcom/bitwig/flt/widget/core/timeline/RG2;I)V",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "quantize-dialog-ok-end",
+      "target": "com.bitwig.flt.widget.core.timeline.RG2.beI",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "buttonDone",
+        "descriptor": "()V",
+        "args": []
+      }
+    },
+    {
+      "id": "quantize-dialog-run",
+      "target": "Muq.wRK",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "Muq.yBC",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "dialogQuantize",
+        "descriptor": "(LMuq;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "hide-block-for-audio",
+      "target": "aMZ.beI",
+      "transform": "WRAP_OBJECT_RETURN",
+      "bridge": {
+        "method": "blockBuilt",
+        "descriptor": "(LdwF;)LdwF;",
+        "args": []
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.quantize.QuantizeHooks"
+  },
+  "opens": [
+    "Muq.yBC"
+  ]
+}

@@ -1,0 +1,345 @@
+import io.github.fatyzzz.slice.core.Declick;
+import io.github.fatyzzz.slice.core.Declick.Opts;
+import io.github.fatyzzz.slice.core.Declick.Part;
+import io.github.fatyzzz.slice.core.Declick.Pt;
+import io.github.fatyzzz.slice.core.Declick.Win;
+import io.github.fatyzzz.slice.core.Lf;
+import io.github.fatyzzz.slice.core.Tail;
+import java.util.List;
+import java.util.Locale;
+import java.util.Arrays;
+import java.util.Random;
+import java.util.function.DoubleUnaryOperator;
+
+/**
+ * Checks for the slice declick with synthetic loops, rendered the way Slice mode plays them (slot k plays source
+ * s[k] + (t - t[k]) at normal speed, silence after the slice's audio with tail None). Compares the old fixed 2 ms
+ * linear dip with the new plan at every join: max sample step and max kink (second difference; a pure 50 Hz tone
+ * has about 4e-5 per unit amplitude, a corner or cut is orders above). Prints the numbers and SLICE_OK.
+ */
+public final class SliceSelfTest {
+    static final int SR = 48000;
+    static final double OLD_HALF = 0.002;
+
+    public static void main(String[] args) {
+        units();
+
+        float[] kick = kickLoop();
+        Lf lf = new Lf(kick, SR);
+        double[] on = {0, 0.25, 0.737, 1.261, 1.75};
+        double len = 2.5;
+
+        // LF analysis on the kick tail: ~20 ms period, low end found, crossing never after the asked time
+        check(Math.abs(lf.period(0.74) - 1 / 47.0) < 0.002, "47 Hz period " + lf.period(0.74));
+        check(lf.hasLow(0.74), "kick tail has low end");
+        double z = lf.zeroBefore(0.7437, 0.02);
+        check(z <= 0.7437 && 0.7437 - z < 0.0101, "zero crossing before " + z);
+
+        double[] moved = new double[on.length];
+        for (int j = 0; j < on.length; j++) moved[j] = j == 0 ? 0 : on[j] + (j % 2 == 1 ? -0.01 : 0.01);
+        compare("kick moved +-10 ms", kick, lf, moved, on, len);
+        compare("kick slowed 0.8x", kick, lf, scale(on, 1 / 0.8), on, len / 0.8);
+        compare("kick sped 1.25x", kick, lf, scale(on, 1 / 1.25), on, len / 1.25);
+
+        // unmoved loop: nothing to do (the old dip thumped here)
+        check(Declick.windows(on, on, len, lf, Opts.auto(0.02, 1, true)).isEmpty(), "continuous: no windows");
+        List<Part> same = Declick.parts(on, on, len, lf, Opts.auto(0.02, 1, true));
+        for (Part p : same) check(p.fadeIn() == 0 && p.fadeOut() == 0, "continuous parts: no fades " + p);
+
+        // hats only: no low end, so every fade is the 2 ms minimum and there's no pre-roll
+        float[] hats = hatLoop();
+        Lf hl = new Lf(hats, SR);
+        double[] hon = new double[16], hmv = new double[16];
+        for (int j = 0; j < 16; j++) { hon[j] = j * 0.125; hmv[j] = j == 0 ? 0 : hon[j] + (j % 2 == 1 ? -0.01 : 0.01); }
+        for (double[] tt : new double[][] {hmv, scale(hon, 1 / 0.8), scale(hon, 1 / 1.25)}) {
+            List<Win> w = Declick.windows(tt, hon, tt[15] + 0.2, hl, Opts.auto(0.02, 1, true));
+            check(!w.isEmpty(), "hats: windows");
+            for (Win x : w) check(x.fadeOut() <= 0.003 + 1e-9 && x.fadeIn() <= 0.003 + 1e-9, "hats crisp " + x);
+            List<Part> ps = Declick.parts(tt, hon, tt[15] + 0.2, hl, Opts.auto(0.02, 1, true));
+            for (int j = 0; j < ps.size(); j++) {
+                Part p = ps.get(j);
+                check(p.fadeIn() <= 0.003 + 1e-9 && p.fadeOut() <= 0.003 + 1e-9, "hat part fades " + p);
+                check(Math.abs(p.start() - tt[j]) < 1e-12, "hat parts: no pre-roll " + p);
+            }
+        }
+        System.out.println("hats: all fades <= 3 ms, no pre-roll");
+
+        // attacks start at full gain: every fade-in is at most 0.3 ms
+        for (Win v : Declick.windows(scale(on, 1 / 0.8), on, len / 0.8, lf, Opts.auto(0.02, 1, true)))
+            check(v.fadeIn() <= 0.0003 + 1e-9, "attack fade-in <= 0.3 ms " + v);
+        // Grain/Ping-pong fill: full gain up to a short fade at the switch (no decay, no long dip before the next hit)
+        float[] tone = new float[SR];
+        for (int i = 0; i < SR; i++) tone[i] = (float) (0.5 * Math.sin(2 * Math.PI * 47 * i / SR));
+        Lf tl = new Lf(tone, SR);
+        double[] ts = {0, 0.4}, tt2 = {0, 0.5};
+        List<Win> dw = Declick.windows(tt2, ts, 0.8, tl, Opts.auto(0.02, 1, false));
+        check(dw.size() == 1 && dw.get(0).a1() == 0.5 && dw.get(0).fadeOut() <= 0.005 + 1e-9 && dw.get(0).value(0.49) == 1, "fill: short fade at the switch " + dw);
+        List<Win> dn = Declick.windows(tt2, ts, 0.8, tl, Opts.auto(0.02, 1, true));
+        check(dn.get(0).a1() <= 0.4 && dn.get(0).fadeOut() > 0.015, "tail None: one LF period ending where the audio runs out " + dn);
+        System.out.printf(Locale.ROOT, "fill fade at the switch %.1f ms, tail None fade %.1f ms%n", dw.get(0).fadeOut() * 1000, dn.get(0).fadeOut() * 1000);
+        // a slice starting inside a held bass note has no attack: it fades in (a step there clicked on 31% of bass-loop joins)
+        check(dn.get(0).fadeIn() >= 0.002, "held note start fades in " + dn);
+        // a cut (1.25x) inside the bass: a 3/4-period fade ending at the switch (no 40 ms hole before the hit)
+        List<Win> dc = Declick.windows(new double[] {0, 0.32}, ts, 0.8, tl, Opts.auto(0.02, 1, true));
+        double per = 1 / 47.0;
+        check(dc.size() == 1 && Math.abs(dc.get(0).a1() - 0.32) < 1e-9 && dc.get(0).fadeOut() <= 0.8 * per && dc.get(0).fadeOut() >= 0.6 * per, "cut: short hole " + dc);
+        // Fixed 2 ms: at least a quarter period on a bass (2 ms stopped it with a click), the fixed length without low end
+        List<Win> df = Declick.windows(new double[] {0, 0.32}, ts, 0.8, tl, new Opts(0.002, 0.002, 0.02, 1, true));
+        check(Math.abs(df.get(0).fadeOut() - per / 4) < 0.002, "fixed on a bass: quarter period " + df);
+        tails();
+        System.out.println("SLICE_OK");
+    }
+
+    /** Old vs new on one arrangement of the kick loop; asserts the new plan is far cleaner. */
+    static void compare(String name, float[] x, Lf lf, double[] t, double[] s, double end) {
+        int n = t.length;
+        double[][] none = render(x, t, s, end, v -> 1, true);
+        double[][] old = render(x, t, s, end, v -> oldGain(t, s, v), true);
+        List<Win> w = Declick.windows(t, s, end, lf, Opts.auto(0.02, 1, true));
+        double[][] env = render(x, t, s, end, v -> Declick.gain(w, v), true);
+        List<Win> w0 = Declick.windows(t, s, end, null, Opts.auto(0.02, 1, true));
+        double[][] blind = render(x, t, s, end, v -> Declick.gain(w0, v), true);
+        List<Part> ps = Declick.parts(t, s, end, lf, Opts.auto(0.02, 1, true));
+        double[][] raw = renderParts(x, ps, end);
+        if (System.getenv("SLICE_DEBUG") != null) System.out.println(name + " " + ps + "\n" + w);
+        double[][] m = {metrics(none, t, s), metrics(old, t, s), metrics(env, t, s), metrics(blind, t, s), metrics(raw, t, s)};
+        System.out.printf(Locale.ROOT, "%-19s step / kink / thump:  no fade %s | old 2 ms dip %s | envelope %s | envelope unanalysed %s | events %s%n",
+                name, fmt(m[0]), fmt(m[1]), fmt(m[2]), fmt(m[3]), fmt(m[4]));
+        check(m[2][1] < 0.05 * m[1][1] && m[2][2] < 0.35 * m[1][2], name + ": envelope not far below the old dip");
+        check(m[2][0] <= m[1][0] * 1.01, name + ": envelope step above the old dip");
+        check(m[4][1] < 0.3 * m[1][1] && m[4][2] < 0.5 * m[1][2], name + ": events not far below the old dip");
+        check(m[4][0] <= m[1][0] * 1.01, name + ": events step above the old dip");
+        check(m[3][1] < m[1][1] && m[3][2] < m[1][2], name + ": unanalysed envelope not better than the old dip");
+        for (Win v : w) check(v.fadeOut() <= 0.02 + 1e-9 && v.fadeIn() <= 0.02 + 1e-9, "fades within max " + v);
+        for (int j = 1; j < n; j++) check(ps.get(j).start() <= t[j] + 1e-12, "pre-roll never after the onset");
+    }
+
+    /**
+     * Per join: max |step| and max |kink| (second difference) of the mix from 30 ms before the earlier of the switch
+     * and the audio end up to the sample before the switch (the next slice starts at full gain, its attack is its
+     * own), and the thump: the outgoing slice alone, high-passed at 120 Hz (4th order), from there to 30 ms after the switch, i.e. what ending that slice adds above a 47 Hz kick body (a hard
+     * cut gives about 0.1, a clean tail about 0.003).
+     */
+    static double[] metrics(double[][] slots, double[] t, double[] s) {
+        double[] y = new double[slots[0].length];
+        for (double[] v : slots) for (int i = 0; i < y.length; i++) y[i] += v[i];
+        double step = 0, kink = 0, thump = 0;
+        for (int j = 1; j < t.length; j++) {
+            double audioEnd = t[j - 1] + (s[j] - s[j - 1]);
+            int i0 = (int) Math.round((Math.min(t[j], audioEnd) - 0.03) * SR), i1 = (int) Math.round(t[j] * SR);
+            for (int i = Math.max(1, i0); i <= Math.min(y.length - 2, i1 - 2); i++) { // the outgoing side only: y[i1] is the next attack
+                step = Math.max(step, Math.abs(y[i] - y[i - 1]));
+                kink = Math.max(kink, Math.abs(y[i + 1] - 2 * y[i] + y[i - 1]));
+            }
+            double[] hp = highpass(highpass(slots[j - 1], 120), 120);
+            for (int i = Math.max(0, i0); i < Math.min(y.length, i1 + (int) (0.03 * SR)); i++) thump = Math.max(thump, Math.abs(hp[i]));
+        }
+        return new double[] {step, kink, thump};
+    }
+
+    /** 2nd-order Butterworth high-pass, causal. */
+    static double[] highpass(double[] x, double fc) {
+        double w = 2 * Math.PI * fc / SR, c = Math.cos(w), al = Math.sin(w) / Math.sqrt(2), a0 = 1 + al;
+        double b0 = (1 + c) / 2 / a0, b1 = -(1 + c) / a0, a1 = -2 * c / a0, a2 = (1 - al) / a0;
+        double[] y = new double[x.length];
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (int i = 0; i < x.length; i++) {
+            double v = b0 * x[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x[i]; y2 = y1; y1 = v;
+            y[i] = v;
+        }
+        return y;
+    }
+
+    static String fmt(double[] v) {
+        return String.format(Locale.ROOT, "%.4f / %.5f / %.4f", v[0], v[1], v[2]);
+    }
+
+    /** Each slot's output on its own (Slice mode: slot k plays s[k] + (t - t[k]), silence after its audio with tail None). */
+    static double[][] render(float[] x, double[] t, double[] s, double end, DoubleUnaryOperator g, boolean tailNone) {
+        int len = (int) Math.round(end * SR);
+        double[][] y = new double[t.length][len];
+        int k = 0;
+        for (int i = 0; i < len; i++) {
+            double tt = i / (double) SR;
+            while (k + 1 < t.length && tt >= t[k + 1] - 1e-12) k++;
+            double pos = s[k] + (tt - t[k]);
+            if (tailNone && k + 1 < t.length && pos >= s[k + 1] - 1e-12) continue;
+            y[k][i] = sample(x, pos) * g.applyAsDouble(tt);
+        }
+        return y;
+    }
+
+    /** Each RAW part's output, with Bitwig-style linear fades (the worst case for corners). */
+    static double[][] renderParts(float[] x, List<Part> ps, double end) {
+        int len = (int) Math.round(end * SR);
+        double[][] y = new double[ps.size()][len];
+        for (int k = 0; k < ps.size(); k++) {
+            Part p = ps.get(k);
+            for (int i = (int) Math.round(p.start() * SR); i < Math.round(p.end() * SR) && i < len; i++) {
+                double tt = i / (double) SR, u = tt - p.start(), g = 1;
+                if (p.fadeIn() > 0) g = Math.min(g, u / p.fadeIn());
+                if (p.fadeOut() > 0) g = Math.min(g, (p.end() - tt) / p.fadeOut());
+                y[k][i] = sample(x, p.src() + u) * Math.max(0, g);
+            }
+        }
+        return y;
+    }
+
+    /** The previous version: a linear 2 ms V at every boundary, plus a 2 ms fade-out where a slice's audio runs out. */
+    static double oldGain(double[] t, double[] s, double v) {
+        double g = 1;
+        for (int j = 1; j < t.length; j++) {
+            g *= Math.min(1, Math.abs(v - t[j]) / OLD_HALF);
+            double e = t[j - 1] + (s[j] - s[j - 1]);
+            if (e < t[j] - OLD_HALF) g *= v <= e - OLD_HALF ? 1 : v < e ? (e - v) / OLD_HALF : v < t[j] ? 0 : 1;
+        }
+        return g;
+    }
+
+    static double sample(float[] x, double sec) {
+        int i = (int) Math.round(sec * SR);
+        return i >= 0 && i < x.length ? x[i] : 0;
+    }
+
+    static double[] scale(double[] a, double f) {
+        double[] o = new double[a.length];
+        for (int i = 0; i < a.length; i++) o[i] = Math.round(a[i] * f * SR) / (double) SR;
+        return o;
+    }
+
+    /** 47 Hz kick body with a 300 ms decay and a 2 kHz click 1 ms after each hit, at 0.25, 0.737, 1.261, 1.75 s. */
+    static float[] kickLoop() {
+        float[] x = new float[(int) (2.5 * SR)];
+        for (double h : new double[] {0.25, 0.737, 1.261, 1.75}) {
+            for (int i = (int) Math.round(h * SR); i < x.length; i++) {
+                double u = i / (double) SR - h;
+                double v = 0.8 * Math.exp(-u / 0.3) * Math.sin(2 * Math.PI * 47 * u);
+                if (u >= 0.001 && u < 0.003) v += 0.3 * Math.sin(Math.PI * (u - 0.001) / 0.002) * Math.sin(2 * Math.PI * 2000 * u);
+                x[i] += (float) v;
+            }
+        }
+        return x;
+    }
+
+    /** High-passed noise bursts (30 ms decay) every 125 ms. */
+    static float[] hatLoop() {
+        Random r = new Random(1);
+        float[] x = new float[(int) (2.5 * SR)];
+        for (int k = 0; k < 16; k++) {
+            int i0 = (int) Math.round(k * 0.125 * SR);
+            double prev = 0;
+            for (int i = i0; i < Math.min(x.length, i0 + SR / 5); i++) {
+                double nz = r.nextGaussian() * 0.3;
+                x[i] += (float) ((nz - prev) * Math.exp(-(i - i0) / (0.03 * SR)));
+                prev = nz;
+            }
+        }
+        return x;
+    }
+
+    /**
+     * Auto tail for new audio: a dry kick None, loops with clear hits (hats, a 300 ms kick every 450 ms) Tail.DRUM_LOOP,
+     * an 808 hit and slow 808 lines (one hit a second, alone or under a cymbal: the low end holds) Ping-pong, a pad and ringing cymbals Grain, silence unknown. The real pack check is TailPack.
+     */
+    static void tails() {
+        float[] dry = new float[2 * SR], b808 = new float[4 * SR], pad = new float[4 * SR], cym = new float[4 * SR];
+        Random r = new Random(2);
+        for (int i = 0; i < dry.length; i++) { // 50 Hz kick, 40 ms decay, every 500 ms
+            double u = (i % (SR / 2)) / (double) SR;
+            dry[i] = (float) (0.9 * Math.exp(-u / 0.04) * Math.sin(2 * Math.PI * 50 * u));
+        }
+        for (int i = 0; i < b808.length; i++) { // 45 Hz 808, 1.2 s decay, every second
+            double u = (i % SR) / (double) SR;
+            b808[i] = (float) (0.9 * Math.exp(-u / 1.2) * Math.sin(2 * Math.PI * 45 * u));
+        }
+        double[] chord = {220, 277.2, 329.6}, chord2 = {246.9, 311.1, 370};
+        for (int i = 0; i < pad.length; i++) { // two sustained chords with a soft attack, changing at 2 s
+            double t = i / (double) SR, u = t % 2, v = 0;
+            for (double f : t < 2 ? chord : chord2) v += Math.sin(2 * Math.PI * f * t);
+            pad[i] = (float) (0.2 * Math.min(1, u / 0.05) * v);
+        }
+        double prev = 0;
+        for (int i = 0; i < cym.length; i++) { // bright noise, 1.5 s decay, every second
+            double u = (i % SR) / (double) SR, nz = r.nextGaussian() * 0.3;
+            cym[i] = (float) ((nz - prev) * Math.exp(-u / 1.5));
+            prev = nz;
+        }
+        float[] kicks = new float[3 * SR]; // the ringing kick (300 ms decay, 2 kHz click) every 450 ms
+        for (int i = 0; i < kicks.length; i++) {
+            double u = (i % (int) (0.45 * SR)) / (double) SR;
+            kicks[i] = (float) (0.8 * Math.exp(-u / 0.3) * Math.sin(2 * Math.PI * 47 * u)
+                    + (u >= 0.001 && u < 0.003 ? 0.3 * Math.sin(Math.PI * (u - 0.001) / 0.002) * Math.sin(2 * Math.PI * 2000 * u) : 0));
+        }
+        float[] drums = new float[4 * SR]; // 808 under a cymbal 6 dB down: the 808 line still holds the low end
+        for (int i = 0; i < drums.length; i++) drums[i] = b808[i] + 0.5f * cym[i];
+        Object[][] cases = {{"dry kick", dry, Tail.NONE}, {"hats", hatLoop(), Tail.DRUM_LOOP}, {"ringing kick loop", kicks, Tail.DRUM_LOOP},
+                {"808 one-shot", Arrays.copyOf(b808, 2 * SR), Tail.PINGPONG}, {"808 loop", b808, Tail.PINGPONG}, {"pad", pad, Tail.GRAIN},
+                {"cymbals", cym, Tail.GRAIN}, {"808 with cymbal", drums, Tail.PINGPONG}, {"sung shot", voice(0.5, 300, 300), Tail.GRAIN},
+                {"sliding low voice", voice(1.5, 90, 150), Tail.GRAIN}, {"shaker loop", shakers(), Tail.DRUM_LOOP}};
+        StringBuilder b = new StringBuilder("auto tail:");
+        for (Object[] c : cases) {
+            int got = Tail.pick(new Lf((float[]) c[1], SR));
+            check(got == (int) c[2], "auto tail " + c[0] + ": " + got + " " + Tail.features(new Lf((float[]) c[1], SR)));
+            b.append(' ').append(c[0]).append(' ').append(Tail.NAMES[got]).append(',');
+        }
+        check(Tail.pick(new Lf(new float[SR], SR)) == Tail.UNKNOWN, "auto tail silence");
+        System.out.println(b.substring(0, b.length() - 1));
+    }
+
+    /** A sung note: 8 harmonics gliding from f0 to f1 Hz, 5 Hz vibrato, 60 ms attack, 150 ms release (no hit). */
+    static float[] voice(double sec, double f0, double f1) {
+        int n = (int) (sec * SR);
+        float[] x = new float[n];
+        double ph = 0;
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) SR, f = f0 * Math.pow(f1 / f0, t / sec) * (1 + 0.01 * Math.sin(2 * Math.PI * 5 * t)), v = 0;
+            ph += 2 * Math.PI * f / SR;
+            for (int h = 1; h <= 8; h++) v += Math.sin(h * ph) / h;
+            x[i] = (float) (0.4 * v * Math.min(1, t / 0.06) * Math.min(1, (sec - t) / 0.15));
+        }
+        return x;
+    }
+
+    /** A shaker: high noise bursts, 35 ms rise, 50 ms decay, 6 a second for 3 s (soft hits, no pitch). */
+    static float[] shakers() {
+        Random r = new Random(5);
+        float[] x = new float[3 * SR];
+        double prev = 0;
+        for (int i = 0; i < x.length; i++) {
+            double u = (i % (SR / 6)) / (double) SR, nz = r.nextGaussian() * 0.3;
+            x[i] = (float) ((nz - prev) * Math.min(1, u / 0.035) * Math.exp(-u / 0.05));
+            prev = nz;
+        }
+        return x;
+    }
+
+    static void units() {
+        // merge with a flat stock line: stock span kept, a window's knots inside, raised cosine at its middle
+        List<Win> w = List.of(new Win(0.9, 1, 1, 1.01));
+        List<Pt> m = Declick.merge(List.of(new Pt(0, 1), new Pt(4, 1)), w);
+        check(m.get(0).equals(new Pt(0, 1)) && m.get(m.size() - 1).equals(new Pt(4, 1)), "span " + m);
+        check(m.contains(new Pt(1, 0)), "zero at the switch " + m);
+        check(Math.abs(Declick.gain(w, 0.95) - 0.5) < 1e-9 && Declick.gain(w, 0.9) == 1 && Declick.gain(w, 1.005) < 0.51, "shape");
+        for (int i = 1; i < m.size(); i++) check(m.get(i).t() > m.get(i - 1).t(), "sorted " + m);
+        // knots outside the stock span are dropped, stock ramps are interpolated before multiplying
+        m = Declick.merge(List.of(new Pt(0, 0), new Pt(0.95, 1)), w);
+        check(m.get(m.size() - 1).t() == 0.95 && Math.abs(m.get(m.size() - 1).v() - 0.5) < 1e-9, "clamped " + m);
+        // stock fades: windows reaching into them are dropped
+        check(Declick.outsideFades(w, 0, 4, 0.95, 0).isEmpty() && Declick.outsideFades(w, 0, 4, 0.5, 0.5).size() == 1, "outside fades");
+        // fixed mode: the fixed fade-out, no zero crossing search; the fade-in keeps the attack (0.3 ms unanalysed)
+        List<Win> f = Declick.windows(new double[] {0, 1}, new double[] {0, 0.9}, 2, null, new Opts(0.004, 0.002, 0.02, 1, true));
+        check(f.size() == 1 && Math.abs(f.get(0).fadeOut() - 0.004) < 1e-12 && Math.abs(f.get(0).fadeIn() - 0.0003) < 1e-12, "fixed " + f);
+        check(Math.abs(f.get(0).a1() - 0.9) < 1e-12, "gap: fade ends where the audio runs out " + f);
+        // loop tail modes (Grain / Ping-pong): the engine fills the gap, so the fade-out ends at the switch
+        List<Win> g = Declick.windows(new double[] {0, 1}, new double[] {0, 0.9}, 2, null, Opts.auto(0.02, 1, false));
+        check(g.size() == 1 && Math.abs(g.get(0).a1() - 1) < 1e-12, "loop tail: fade at the switch " + g);
+        // transient envelope: every slice decays, attack kept
+        List<Win> e = Declick.windows(new double[] {0, 1}, new double[] {0, 1}, 2, null, Opts.auto(0.02, 0.5, true));
+        check(e.size() == 2 && Math.abs(e.get(0).a0() - 0.505) < 1e-9 && e.get(0).a1() == 1, "envelope " + e);
+    }
+
+    static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+    }
+}

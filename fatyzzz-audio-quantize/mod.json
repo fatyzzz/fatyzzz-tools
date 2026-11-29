@@ -1,0 +1,147 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-audio-quantize",
+    "name": "Audio Editor: fatyzzz Audio Quantize",
+    "area": "Audio Editor",
+    "version": "0.1.0",
+    "author": "fatyzzz",
+    "description": "Replaces Quantize Audio with an onset quantize that moves only the strong hits, by warping or slicing, and keeps multitrack selections phase-locked. Also adds Extract Groove from Audio to the audio event menu.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "action-menu-composition-framework",
+      "min_version": "0.9.0-dev.4"
+    },
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "Tjg.byf": {
+      "kind": "method",
+      "owner": "Tjg",
+      "name": "byf",
+      "descriptor": "(Ljava/util/Collection;LPws;)V"
+    },
+    "com.bitwig.flt.document.core.master.zFE.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/zFE",
+      "name": "beI",
+      "descriptor": "(Ljava/util/Collection;Lcom/bitwig/flt/document/core/master/IKp;DLbYA;LklW;)V"
+    },
+    "com.bitwig.flt.widget.core.timeline.BDG.JrT": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/widget/core/timeline/BDG",
+      "name": "JrT",
+      "descriptor": "()LdwF;"
+    },
+    "com.bitwig.flt.widget.core.timeline.RG2.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/widget/core/timeline/RG2",
+      "name": "beI",
+      "descriptor": "(I)V"
+    }
+  },
+  "hooks": [
+    {
+      "id": "audio-quantize-selection",
+      "target": "Tjg.byf",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "noteSelection",
+        "descriptor": "(LPws;)V",
+        "args": [
+          "arg2"
+        ]
+      }
+    },
+    {
+      "id": "audio-quantize-selection-end",
+      "target": "Tjg.byf",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "forgetSelection",
+        "descriptor": "()V",
+        "args": []
+      }
+    },
+    {
+      "id": "audio-quantize-run",
+      "target": "Tjg.byf",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKESTATIC",
+        "target": "com.bitwig.flt.document.core.master.zFE.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "quantize",
+        "descriptor": "(Ljava/util/Collection;Lcom/bitwig/flt/document/core/master/IKp;DLbYA;LklW;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "audio-quantize-dialog-rows",
+      "target": "com.bitwig.flt.widget.core.timeline.BDG.JrT",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "rows",
+        "descriptor": "(LdwF;Lcom/bitwig/flt/widget/core/timeline/BDG;)LdwF;",
+        "args": [
+          "this"
+        ]
+      }
+    },
+    {
+      "id": "audio-quantize-dialog-ok",
+      "target": "com.bitwig.flt.widget.core.timeline.RG2.beI",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "button",
+        "descriptor": "(Lcom/bitwig/flt/widget/core/timeline/RG2;I)V",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.audioquantize.AudioQuantizeHooks"
+  }
+}

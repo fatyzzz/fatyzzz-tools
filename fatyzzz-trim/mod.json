@@ -1,0 +1,117 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-trim",
+    "name": "Audio Editor: fatyzzz Trim",
+    "area": "Audio Editor",
+    "version": "0.1.0",
+    "author": "fatyzzz",
+    "description": "Removes the MP3/AAC encoder gap from newly imported audio without touching the file, so the music starts on the event start. Optional Trim Silence at Start and End actions.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "fatyzzz-transients",
+      "min_version": "0.1.0"
+    },
+    {
+      "id": "action-menu-composition-framework",
+      "min_version": "0.9.0-dev.4"
+    },
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "BRd.beI": {
+      "kind": "method",
+      "owner": "BRd",
+      "name": "beI",
+      "descriptor": "([Ljava/lang/Object;[Lcom/bitwig/flt/document/core/master/Awj;[I[Ljava/lang/Object;)V"
+    },
+    "poA.beI": {
+      "kind": "method",
+      "owner": "poA",
+      "name": "beI",
+      "descriptor": "(Lffm;Lj2X;DZ)LpoA;"
+    },
+    "com.bitwig.ramona.core.jyE.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/jyE",
+      "name": "beI",
+      "descriptor": "(Ljava/lang/String;[Lcom/bitwig/ramona/core/dEy;)Z"
+    },
+    "com.bitwig.ramona.core.jyE.xgz": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/jyE",
+      "name": "xgz",
+      "descriptor": "()Z"
+    }
+  },
+  "hooks": [
+    {
+      "id": "gap-on-insert",
+      "target": "BRd.beI",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "inserting",
+        "descriptor": "([Lcom/bitwig/flt/document/core/master/Awj;)V",
+        "args": [
+          "arg2"
+        ]
+      }
+    },
+    {
+      "id": "gap-on-import",
+      "target": "poA.beI",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "created",
+        "descriptor": "(LpoA;Lffm;)LpoA;",
+        "args": [
+          "arg0"
+        ]
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.trim.GapHooks"
+  },
+  "opens": [
+    "com.bitwig.ramona.core.jyE.beI",
+    "com.bitwig.ramona.core.jyE.xgz"
+  ]
+}

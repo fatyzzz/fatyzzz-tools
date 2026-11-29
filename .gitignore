@@ -1,0 +1,11 @@
+.cache
+build/
+out/
+dist/
+.DS_Store
+__pycache__/
+*.class
+fatyzzz-engine/package/*.dylib
+fatyzzz-engine/native/*.dylib
+fatyzzz-engine/native/test/harness
+fatyzzz-engine/native/test/fuzz

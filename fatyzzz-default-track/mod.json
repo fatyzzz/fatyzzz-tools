@@ -1,0 +1,170 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-default-track",
+    "name": "Arranger: fatyzzz Default Track",
+    "area": "Arranger",
+    "version": "0.1.0-dev.1",
+    "author": "fatyzzz",
+    "description": "Experimental. Every new empty audio or instrument track you add gets the track preset you chose, in the same undo step.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "oKd.Gef": {
+      "kind": "method",
+      "owner": "oKd",
+      "name": "Gef",
+      "descriptor": "(LfV;)V"
+    },
+    "OUi.beI": {
+      "kind": "method",
+      "owner": "OUi",
+      "name": "beI",
+      "descriptor": "(Laaq;LlYN;Lcom/bitwig/base/async/Pv;)Z"
+    },
+    "BRd.beI": {
+      "kind": "method",
+      "owner": "BRd",
+      "name": "beI",
+      "descriptor": "(Lffm;Lj2X;Z)Ljava/lang/Object;"
+    },
+    "com.bitwig.flt.document.core.master.GJy.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/GJy",
+      "name": "beI",
+      "descriptor": "(LofZ;IDZLPws;Lcom/bitwig/flt/document/core/master/Chu;)V"
+    },
+    "com.bitwig.flt.document.core.master.GJy.beI-2": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/GJy",
+      "name": "beI",
+      "descriptor": "(LofZ;IIZLEoh;Lcom/bitwig/flt/document/core/master/Dlh;)V"
+    }
+  },
+  "hooks": [
+    {
+      "id": "new-track-type",
+      "target": "oKd.Gef",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "newTrack",
+        "descriptor": "(LfV;)V",
+        "args": [
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "new-track-insert",
+      "target": "oKd.Gef",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "OUi.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "insert",
+        "descriptor": "(LOUi;Laaq;LlYN;Lcom/bitwig/base/async/Pv;)Z",
+        "args": []
+      }
+    },
+    {
+      "id": "drop-clip-from-file",
+      "target": "BRd.beI",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "clipFromFile",
+        "descriptor": "(Ljava/lang/Object;)Ljava/lang/Object;",
+        "args": []
+      }
+    },
+    {
+      "id": "drop-new-tracks-start",
+      "target": "com.bitwig.flt.document.core.master.GJy.beI",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "arrangerStart",
+        "descriptor": "(Lcom/bitwig/flt/document/core/master/GJy;LofZ;Lcom/bitwig/flt/document/core/master/Chu;)V",
+        "args": [
+          "this",
+          "arg1",
+          "arg7"
+        ]
+      }
+    },
+    {
+      "id": "drop-new-tracks-end",
+      "target": "com.bitwig.flt.document.core.master.GJy.beI",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "arrangerEnd",
+        "descriptor": "(Lcom/bitwig/flt/document/core/master/GJy;)V",
+        "args": [
+          "this"
+        ]
+      }
+    },
+    {
+      "id": "drop-new-tracks-start-launcher",
+      "target": "com.bitwig.flt.document.core.master.GJy.beI-2",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "launcherStart",
+        "descriptor": "(Lcom/bitwig/flt/document/core/master/GJy;LofZ;Lcom/bitwig/flt/document/core/master/Dlh;)V",
+        "args": [
+          "this",
+          "arg1",
+          "arg6"
+        ]
+      }
+    },
+    {
+      "id": "drop-new-tracks-end-launcher",
+      "target": "com.bitwig.flt.document.core.master.GJy.beI-2",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "launcherEnd",
+        "descriptor": "(Lcom/bitwig/flt/document/core/master/GJy;)V",
+        "args": [
+          "this"
+        ]
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.defaulttrack.DefaultTrackHooks"
+  }
+}

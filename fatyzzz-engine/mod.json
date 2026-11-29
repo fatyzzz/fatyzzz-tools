@@ -1,0 +1,115 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-engine",
+    "name": "Audio Editor: fatyzzz Beats+ Slice",
+    "version": "0.1.0-dev.1",
+    "author": "fatyzzz",
+    "description": "Experimental, macOS Apple Silicon only. Adds Beats+ to the Tail menu of Slice-mode audio events: slowed-down slices keep the kick body and fill the gaps Beats-style, and projects still open without the mod as Ping-pong.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    },
+    "dylib": {
+      "kind": "file",
+      "path": "libfatyzzz_engine.dylib",
+      "media_type": "application/octet-stream"
+    }
+  },
+  "targets": {
+    "ji.iMb": {
+      "kind": "method",
+      "owner": "ji",
+      "name": "iMb",
+      "descriptor": "()V"
+    },
+    "Lwz.XdI": {
+      "kind": "method",
+      "owner": "Lwz",
+      "name": "XdI",
+      "descriptor": "()LhlX;"
+    },
+    "hlX.beI": {
+      "kind": "method",
+      "owner": "hlX",
+      "name": "beI",
+      "descriptor": "(LzJr;[Lcom/bitwig/ramona/core/WG;Lhtt;)LhlX;"
+    },
+    "Xc1.beI": {
+      "kind": "method",
+      "owner": "Xc1",
+      "name": "beI",
+      "descriptor": "(LpoA;)V"
+    },
+    "Xc1.Anf": {
+      "kind": "field",
+      "owner": "Xc1",
+      "name": "Anf",
+      "descriptor": "I"
+    }
+  },
+  "hooks": [
+    {
+      "id": "engine-env",
+      "target": "ji.iMb",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "owner": "java/lang/ProcessBuilder",
+        "name": "start",
+        "descriptor": "()Ljava/lang/Process;",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "start",
+        "descriptor": "(Ljava/lang/ProcessBuilder;)Ljava/lang/Process;",
+        "args": []
+      }
+    },
+    {
+      "id": "tail-menu",
+      "target": "Lwz.XdI",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKESTATIC",
+        "target": "hlX.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "menu",
+        "descriptor": "(LzJr;[Lcom/bitwig/ramona/core/WG;Lhtt;)LhlX;",
+        "args": []
+      }
+    },
+    {
+      "id": "beats-plus-flag",
+      "target": "Xc1.beI",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "flag",
+        "descriptor": "(LXc1;LpoA;)V",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.engine.Hooks"
+  },
+  "opens": [
+    "Xc1.Anf"
+  ]
+}

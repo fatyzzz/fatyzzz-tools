@@ -1,0 +1,9 @@
+{
+  "release": 21,
+  "kit": true,
+  "classpath_mods": [
+    "notifications-framework@0.3.0-dev.1",
+    "inspector-composition-framework@0.3.0-dev.2",
+    "preferences-composition-framework@1.0.0"
+  ]
+}
