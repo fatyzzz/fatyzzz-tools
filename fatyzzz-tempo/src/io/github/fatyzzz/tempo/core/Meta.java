@@ -69,6 +69,23 @@ public final class Meta {
         return t;
     }
 
+    /** How many parent folders a name hint is looked for in: a kit's "Song 150 BPM/Stems/Bass.wav" is two up. */
+    static final int FOLDER_LEVELS = 3;
+    private static final Pattern RANGE = Pattern.compile("\\d{2,3}\\s*(?:-|–|to)\\s*\\d{2,3}\\s*[-_ ]?bpm");
+
+    /**
+     * Names of the file's parent folders, nearest first, at most FOLDER_LEVELS. Folders named with a tempo range
+     * ("120-130 BPM") are left out: their number isn't the file's tempo.
+     */
+    public static java.util.List<String> folders(File f) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        File d = f == null ? null : f.getAbsoluteFile().getParentFile();
+        for (int i = 0; i < FOLDER_LEVELS && d != null && d.getParentFile() != null; i++, d = d.getParentFile()) {
+            if (!RANGE.matcher(d.getName().toLowerCase(Locale.ROOT)).find()) out.add(d.getName());
+        }
+        return out;
+    }
+
     /** A bare number in the name ("kit_137_Am") within 1.5 % of the audio estimate or its double/half, else -1. */
     public static double weakName(String name, double audio) {
         if (audio <= 0) return -1;

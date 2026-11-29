@@ -4,13 +4,21 @@ import bitwig.obf.Fyy; // grain size: sCA large (with Ping-pong: the Beats+ mark
 import bitwig.obf.Nr3; // an audio event's content: xDy() slice tail, Gef(kOT) set it (what the Inspector's Tail menu calls), Gef(Fyy) grain size
 import bitwig.obf.drf; // EO().asyncExec: Bitwig's UI thread
 import bitwig.obf.ffm; // the sample file being inserted: beI() its path, sCA() its loaded sample
+import bitwig.obf.j2X; // stretch mode: beI = RAW, unz = Slice, ymo = Elastique Pro
 import bitwig.obf.kOT; // slice tail: beI none, Gef grain, sCA pingpong (Bitwig's default for new content)
 import bitwig.obf.poA; // an audio event
 import com.bitwig.base.io.Lpf; // a path: beI() the file, MgQ() the entry inside it ("" for a plain file)
 import com.bitwig.flt.document.core.iface.bMt;
 import com.bitwig.ramona.core.dEy;
+import com.bitwig.ramona.core.ytz;
+import io.github.fatyzzz.slice.core.Stems;
 import io.github.fatyzzz.slice.core.Tail;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -30,6 +38,10 @@ import java.util.concurrent.TimeoutException;
  *
  * <p>The file is taken from the factory's ffm argument: the event's sample ref (file_item_references#0) only
  * resolves after BRd adds the event to the document, so ev.GKF().tWW() is null here (live log, 6.1.7).
+ *
+ * <p>A drag from the browser or Finder makes the event while dragging (a preview, through this factory) and the drop
+ * inserts a copy of it (tjc clone, copy.b_(preview)), then drops the preview. A pick written before the drop is copied
+ * with the content; a late one goes to the copies too (copied), else it would land on the dead preview.
  */
 final class NewTail {
     private NewTail() {}
@@ -56,6 +68,14 @@ final class NewTail {
             if (Options.debugLog) SliceHooks.LOG.log("Slice tail for new audio: " + Tail.NAMES[t] + " (setting) for " + c);
             return;
         }
+        String stem = Stems.reason(f);
+        if (stem != null) { // no Beats+/Grain on a stem: Bitwig's tail stays, a warped stem plays in Elastique Pro
+            j2X was = a.jTs();
+            if (was != j2X.beI && was != j2X.ymo) a.beI(j2X.ymo);
+            SliceHooks.LOG.log("Auto: stem (" + stem + ") -> Elastique Pro" + (was == j2X.beI ? " when warped, RAW kept" : ", was " + (was == j2X.unz ? "Slice" : String.valueOf(was)))
+                    + ", tail left as Bitwig's, for " + f);
+            return;
+        }
         CompletableFuture<Integer> job = f != null ? SliceAudio.tail(f, src.sCA()) : SliceAudio.tail(a);
         if (job == null) {
             if (Options.debugLog) SliceHooks.LOG.log("Slice tail for new audio (Auto): no file, Bitwig's default kept (" + p + ")");
@@ -66,18 +86,44 @@ final class NewTail {
         try {
             k = job.get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            job.whenComplete((v, x) -> drf.EO().asyncExec(() -> late(c, stock, v == null ? Tail.UNKNOWN : v, f)));
+            List<poA> targets = new ArrayList<>(List.of(a));
+            PENDING.put(a, targets);
+            job.whenComplete((v, x) -> drf.EO().asyncExec(() -> late(targets, stock, v == null ? Tail.UNKNOWN : v, f)));
             return;
         }
         log(k, c, f);
         if (k >= 0) set(c, k);
     }
 
-    /** UI thread, after the decode and classification finished late. */
+    /** Events whose pick is still running -> that event and its copies (one shared list); emptied by late. */
+    private static final Map<poA, List<poA>> PENDING = Collections.synchronizedMap(new IdentityHashMap<>());
+
+    /** SliceHooks.copied: Bitwig copies an event (the drop of a drag copies the preview); one waiting for its pick gets it too. */
+    static void copied(poA copy, ytz src) {
+        if (PENDING.isEmpty() || !(src instanceof poA s)) return;
+        List<poA> targets = PENDING.get(s);
+        if (targets == null || targets.contains(copy)) return;
+        targets.add(copy);
+        PENDING.put(copy, targets);
+    }
+
+    /** UI thread, after the decode and classification finished late: the event and its copies that still exist. */
+    private static void late(List<poA> targets, kOT stock, int k, File f) {
+        for (poA a : targets) PENDING.remove(a);
+        for (poA a : targets) {
+            Nr3 c = a.p1J();
+            if (c != null) late(c, stock, k, f);
+        }
+    }
+
     private static void late(Nr3 c, kOT stock, int k, File f) {
         try {
             log(k, c, f);
-            if (k < 0 || (k != Tail.BEATS_PLUS && KOT[k] == stock) || c.waj() == null || c.xDy() != stock) return; // deleted, undone or chosen by hand
+            if (k < 0 || (k != Tail.BEATS_PLUS && KOT[k] == stock) || c.xDy() != stock) return; // chosen by hand
+            if (c.waj() == null) { // not in a project (waj = its document): not placed yet (multi-file insert, drag preview) or deleted
+                set(c, k); // as at creation: part of the insert's (or, through the copy, the drop's) undo step
+                return;
+            }
             if (c.BBg(bMt.class) instanceof bMt doc) doc.FCy();
             if (!c.beI("Slice Tail for New Audio", new dEy[0])) return;
             try {

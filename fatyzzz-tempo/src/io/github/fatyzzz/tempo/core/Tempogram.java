@@ -44,8 +44,9 @@ final class Tempogram {
             fft.transform(re, im);
             double[] flux = new double[nb];
             for (int k = 0; k < bins; k++) {
-                cur[k] = Math.log1p(100 * Math.hypot(re[k], im[k]));
-                if (fr > 0 && band[k] >= 0 && cur[k] > prev[k]) flux[band[k]] += cur[k] - prev[k];
+                if (band[k] < 0) continue; // outside the bands: never read, skipping it saves a third of the logs
+                cur[k] = Math.log(1 + 100 * Math.sqrt(re[k] * re[k] + im[k] * im[k]));
+                if (fr > 0 && cur[k] > prev[k]) flux[band[k]] += cur[k] - prev[k];
             }
             double e = 0;
             for (int b = 0; b < nb; b++) {
@@ -88,8 +89,20 @@ final class Tempogram {
 
     /** The coarse tempo in [lo, hi] (0.1 BPM grid, octave prior as in Tempo), -1 when the curve is too short or flat. */
     static double best(float[] env, double lo, double hi, double priorBpm, double priorOct) {
-        if (env == null || env.length < FPS / 2) return -1;
-        double[] a = circularAcf(env);
+        return best(env == null ? null : new float[][] {env}, lo, hi, priorBpm, priorOct);
+    }
+
+    /** Same over the curves of several excerpts: their autocorrelations (cut to the shortest) are averaged. */
+    static double best(float[][] envs, double lo, double hi, double priorBpm, double priorOct) {
+        if (envs == null || envs.length == 0) return -1;
+        int len = Integer.MAX_VALUE;
+        for (float[] e : envs) len = Math.min(len, e == null ? 0 : e.length);
+        if (len < FPS / 2) return -1;
+        double[] a = new double[len];
+        for (float[] e : envs) {
+            double[] c = circularAcf(e.length == len ? e : java.util.Arrays.copyOf(e, len));
+            for (int i = 0; i < len; i++) a[i] += c[i] / envs.length;
+        }
         if (a[0] <= 0) return -1;
         // scanned a little past the range: a peak just outside (2x 90.5 = 181) must not win as the range's edge
         double from = lo * 0.97;

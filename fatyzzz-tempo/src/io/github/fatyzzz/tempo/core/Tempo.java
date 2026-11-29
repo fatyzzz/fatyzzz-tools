@@ -1,5 +1,6 @@
 package io.github.fatyzzz.tempo.core;
 
+import io.github.fatyzzz.transients.core.AudioDecoder;
 import io.github.fatyzzz.transients.core.Detector;
 import java.io.File;
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ public final class Tempo {
         public String source() {
             return switch (how) {
                 case "ACID chunk" -> "tag";
-                case "file name", "file name number" -> "name";
+                case "file name", "file name number", "folder name" -> "name";
                 case "loop length" -> "length";
                 case "onsets" -> "beats";
                 default -> "stems";
@@ -69,25 +70,106 @@ public final class Tempo {
     private static final Map<String, Double> STEMS = new ConcurrentHashMap<>();
 
     /**
-     * Files over LOOP_MAX_S are analysed in a window this long around their middle: a whole 5-minute song took seconds
-     * per import. 90 s kept the whole-file tempo on 15 of 18 local songs (the rest: medleys, a choir).
+     * The import path for a file: tags and names, then a long song's excerpts (ranged decode), else all of the decoded
+     * audio. audio: the file decoded; named: the file whose name, tags and folder count; first: a decoder tried first
+     * (Bitwig's), may be null.
      */
-    static final double SONG_WINDOW_S = 90;
+    public static Result analyze(File audio, File named, Params p, AudioDecoder.Source first) throws java.io.IOException {
+        Result m = meta(named, named.getName(), 0, p);
+        if (m != null) return m; // no decoding: a long file on a slow drive took longer than the import waits
+        try {
+            Result r = detectLong(audio, named, p);
+            if (r != null) return r;
+        } catch (java.io.IOException e) {
+            // no ffmpeg or a range it can't decode: all of it, below
+        }
+        AudioDecoder.Audio a = AudioDecoder.decode(audio, false, first);
+        return detect(named, named.getName(), a.mono(), a.sampleRate(), p);
+    }
 
     /**
-     * The import path: onsets and tempogram of the decoded audio, or of its middle SONG_WINDOW_S when it is longer than
-     * LOOP_MAX_S (the loop-length steps don't run there, and a song keeps its tempo). The sound range is the whole file's.
+     * Ours finished after the import kept Bitwig's: it goes onto an event made by that import only while the event is
+     * still stretched with the warp the import gave it (the user hasn't changed its tempo or stretch), and only when it
+     * differs from Bitwig's. warp: 1 when stretched, then the warp map's seconds at a few content beats (Hooks.warp).
+     */
+    public static boolean lateApply(double[] atImport, double[] now, double ours, double bitwig) {
+        return ours > 0 && Math.abs(ours - bitwig) > 0.0005 && atImport != null && atImport.length > 0 && atImport[0] == 1
+                && Arrays.equals(atImport, now);
+    }
+
+    /** Where a late change to an import's event goes. */
+    public enum Target {
+        /** In a project: its own undo step (or the file tempo's). */
+        LIVE,
+        /**
+         * Not in a project (waj() null) but still has its warp: not placed yet (a multi-file insert places its events
+         * after the group analysis), a drag preview or a copy in the air, or deleted. Changed directly, so it lands in
+         * the insert's or the drop's undo step; a dead preview is never seen again.
+         */
+        UNPLACED,
+        /** No warp map left: nothing to change. */
+        GONE
+    }
+
+    public static Target target(boolean inProject, boolean hasWarp) {
+        return inProject ? Target.LIVE : hasWarp ? Target.UNPLACED : Target.GONE;
+    }
+
+    /**
+     * The import path on decoded audio: onsets and tempogram of all of it, or of a few excerpts (Excerpts) when it is
+     * longer than Excerpts.MIN_S. Onsets keep their time in the file, so the loop-length steps still fit them; the
+     * sound range is the whole file's.
      */
     public static Result detect(File f, String name, float[] mono, int sr, Params p) {
-        float[] x = mono;
-        int w = (int) (SONG_WINDOW_S * sr);
-        if (mono.length > LOOP_MAX_S * sr) {
-            int from = (mono.length - w) / 2;
-            x = Arrays.copyOfRange(mono, from, from + w);
+        double seconds = mono.length / (double) sr;
+        Result m = meta(f, name, seconds, p);
+        if (m != null) return remember(f, mono.length, sr, m); // no onsets needed
+        if (seconds <= Excerpts.MIN_S) {
+            List<Detector.Onset> on = Detector.detect(new float[][] {mono}, sr, new Detector.Params());
+            return choose(f, name, SoundRange.of(mono, sr), sr, on, p.tempogram ? Tempogram.novelty(mono, sr) : null, p);
         }
-        List<Detector.Onset> on = Detector.detect(new float[][] {x}, sr, new Detector.Params());
-        return choose(f, name, SoundRange.of(mono, sr), sr, on, p.tempogram ? Tempogram.novelty(x, sr) : null, p);
+        double[] from = Excerpts.candidates(seconds);
+        float[][] parts = new float[from.length][];
+        for (int i = 0; i < from.length; i++) {
+            int a = (int) (from[i] * sr);
+            from[i] = a / (double) sr;
+            parts[i] = Arrays.copyOfRange(mono, a, Math.min(mono.length, a + (int) (Excerpts.LEN_S * sr)));
+        }
+        return excerpts(f, name, SoundRange.of(mono, sr), sr, from, parts, p);
     }
+
+    /**
+     * The import path for a song over LOOP_MAX_S, without decoding all of it: ranged decodes of the excerpts. audio: the
+     * file decoded; named: the file whose name, tags and folder count (a group's mix: its first file). null when the
+     * file isn't that long or its length is unknown: decode it whole and call detect.
+     */
+    public static Result detectLong(File audio, File named, Params p) throws java.io.IOException {
+        double seconds = Excerpts.seconds(audio);
+        if (seconds <= LOOP_MAX_S) return null;
+        int frames = (int) Math.round(seconds * Excerpts.RATE);
+        Result m = meta(named, named.getName(), seconds, p);
+        if (m != null) return remember(named, frames, Excerpts.RATE, m);
+        double[] from = Excerpts.candidates(seconds);
+        float[][] parts = Excerpts.decode(audio, from, Excerpts.LEN_S);
+        return excerpts(named, named.getName(), new SoundRange.Range(frames, 0, 0, 0, 0, frames), Excerpts.RATE, from, parts, p);
+    }
+
+    /** choose() on the KEEP loudest of the candidate excerpts (parts, starting at from seconds). */
+    static Result excerpts(File f, String name, SoundRange.Range range, int sr, double[] from, float[][] parts, Params p) {
+        double[] rms = new double[parts.length];
+        for (int i = 0; i < parts.length; i++) rms[i] = Excerpts.rms(parts[i]);
+        // the excerpts in parallel: the import is waiting, and each one is a third of the work
+        List<Part> done = Arrays.stream(Excerpts.pick(rms)).parallel().mapToObj(i -> new Part(
+                Detector.detect(new float[][] {parts[i]}, sr, new Detector.Params()).stream()
+                        .map(o -> new Detector.Onset(o.time() + from[i], o.strength())).toList(),
+                p.tempogram ? Tempogram.novelty(parts[i], sr) : null)).toList();
+        List<Detector.Onset> on = new ArrayList<>();
+        for (Part d : done) on.addAll(d.on());
+        return choose(f, name, range, sr, on, p.tempogram ? done.stream().map(Part::nov).toArray(float[][]::new) : null, p);
+    }
+
+    /** One excerpt's onsets (time in the file) and novelty curve. */
+    private record Part(List<Detector.Onset> on, float[] nov) {}
 
     /** f: the file (ACID chunk, folder for stems), may be null; name: its name; mono/sr: decoded audio; on: its onsets. */
     public static Result choose(File f, String name, float[] mono, int sr, List<Detector.Onset> on, Params p) {
@@ -96,11 +178,15 @@ public final class Tempo {
 
     /** Same, from the decoded audio's sound range (frames = its length) and novelty curve (Tempogram.novelty, may be null). */
     public static Result choose(File f, String name, SoundRange.Range range, int sr, List<Detector.Onset> on, float[] nov, Params p) {
+        return choose(f, name, range, sr, on, nov == null ? null : new float[][] {nov}, p);
+    }
+
+    /** Same, with the novelty curves of several excerpts of the file (their tempograms are averaged). */
+    static Result choose(File f, String name, SoundRange.Range range, int sr, List<Detector.Onset> on, float[][] nov, Params p) {
         int frames = range.frames();
         double seconds = frames / (double) sr;
-        double meta = Meta.acid(f, seconds);
-        if (meta > 0) return remember(f, frames, sr, new Result(meta, "ACID chunk", -1, 1));
-        if (p.useName && (meta = Meta.strongName(name)) > 0) return remember(f, frames, sr, new Result(meta, "file name", -1, 1));
+        Result m = meta(f, name, seconds, p);
+        if (m != null) return remember(f, frames, sr, m);
 
         double[] t = new double[on.size()], s = new double[on.size()];
         for (int i = 0; i < t.length; i++) { t[i] = on.get(i).time(); s[i] = Math.max(1e-3, on.get(i).strength()); }
@@ -108,6 +194,7 @@ public final class Tempo {
         double est = estimate(t, s, p.lo, p.hi), ta = pick(est, tg, t, s, p), bpm = ta;
         String how = "onsets";
         double w = p.useName ? Meta.weakName(name, ta) : -1;
+        if (p.useName) for (String d : Meta.folders(f)) if (w <= 0) w = Meta.weakName(d, ta);
         if (w > 0) { bpm = w; how = "file name number"; }
         else if (seconds <= LOOP_MAX_S) {
             // without an onset estimate a whole-BPM loop length (octave by the prior) beats the tempogram's octave
@@ -131,6 +218,37 @@ public final class Tempo {
             how = "same length as a file next to it";
         }
         return remember(f, frames, sr, new Result(bpm, how, ta, bpm > 0 && t.length >= 4 ? coherence(t, s, bpm) : 0));
+    }
+
+    /**
+     * The author's tempo, no audio needed: the ACID chunk (seconds unknown, 0: its tempo field only), a "bpm" in the file
+     * name, then in its folders' names, nearest first (a kit's "Song 150 BPM/Stems/Bass.wav"). null when none.
+     */
+    public static Result meta(File f, String name, double seconds, Params p) {
+        double v = Meta.acid(f, seconds);
+        if (v > 0) return new Result(v, "ACID chunk", -1, 1);
+        if (!p.useName) return null;
+        if ((v = Meta.strongName(name)) > 0) return new Result(v, "file name", -1, 1);
+        for (String d : Meta.folders(f)) if ((v = Meta.strongName(d)) > 0) return new Result(v, "folder name", -1, 1);
+        return null;
+    }
+
+    /**
+     * meta() of files Bitwig analyses as one (same length, dropped together: it mixes them and gives all the mix's
+     * tempo): the tempo most of them carry, the first one's on a tie. null when none carries one.
+     */
+    public static Result groupMeta(List<File> files, double seconds, Params p) {
+        Map<Double, Integer> votes = new java.util.LinkedHashMap<>();
+        Map<Double, Result> first = new java.util.HashMap<>();
+        for (File g : files) {
+            Result r = meta(g, g.getName(), seconds, p);
+            if (r == null) continue;
+            votes.merge(r.bpm(), 1, Integer::sum);
+            first.putIfAbsent(r.bpm(), r);
+        }
+        Double best = null;
+        for (Map.Entry<Double, Integer> e : votes.entrySet()) if (best == null || e.getValue() > votes.get(best)) best = e.getKey();
+        return best == null ? null : first.get(best);
     }
 
     private static Result remember(File f, int frames, int sr, Result r) {

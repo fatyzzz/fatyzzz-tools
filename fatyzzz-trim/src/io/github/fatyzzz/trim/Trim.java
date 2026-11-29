@@ -96,28 +96,13 @@ public final class Trim {
     }
 
     /**
-     * {@link #importStart(File, boolean, boolean, double)}, then, when align, past a whole-track delay found on the beat
-     * grid (see GridAlign: songs of 30 s or more, 1..30 ms, strong agreement). The grid starts at the first sound when
-     * silence was trimmed (the 2 ms margin stays) and at the start otherwise. kind gets the grid's log text.
+     * The onsets for "Align to kick grid" (GridAlign.kicks) of a file, decoded as Bitwig plays it (first
+     * {@link GridAlign#READ_S} s) at sampleRate, or null when not decoded. The grid itself needs the event's tempo.
      */
-    public static Gap importStart(File f, boolean codec, boolean silence, boolean align, double maxMs) throws IOException {
-        Gap g = importStart(f, codec, silence, maxMs);
-        if (!align) return g;
-        GridAlign.Result r = grid(f, g);
-        if (r == null) return new Gap(g.samples(), g.sampleRate(), g.kind() + ", grid skipped: not decoded");
-        int add = (int) Math.round(r.shift() * g.sampleRate());
-        return new Gap(g.samples() + add, g.sampleRate(), g.kind() + ", " + r.log());
-    }
-
-    /** The grid check for a file whose import start is g (first {@link GridAlign#READ_S} s, as Bitwig plays it), or null. */
-    static GridAlign.Result grid(File f, Gap g) {
-        int sr = g.sampleRate();
-        if (sr <= 0) return null;
-        CodecGap.Head h = CodecGap.ffmpegHead(f, sr, (int) (GridAlign.READ_S * 1000));
-        if (h == null) return null;
-        boolean trimmed = g.kind().matches(".*, silence \\d+$");
-        double origin = (g.samples() + (trimmed ? Math.round(LEAD_PRE_MS * sr / 1000) : 0)) / (double) sr;
-        return GridAlign.measure(h.ch(), sr, origin, GridAlign.nameBpm(f.getName()));
+    static GridAlign.Kicks kicks(File f, int sampleRate) {
+        if (sampleRate <= 0) return null;
+        CodecGap.Head h = CodecGap.ffmpegHead(f, sampleRate, (int) (GridAlign.READ_S * 1000));
+        return h == null ? null : GridAlign.kicks(h.ch(), sampleRate);
     }
 
     /** The start past leading silence from sample gap on (see importStart): gap when there is too little, -1 when too much. */

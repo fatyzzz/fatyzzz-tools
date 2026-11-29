@@ -12,12 +12,18 @@ There is no menu item of its own: Bitwig's Detect Tempo commands already go thro
 For each audio file whose tempo Bitwig wants to analyse, in this order:
 
 1. **ACID chunk.** A WAV file's ACID tempo, when it's a loop and the value is sane, is used as is.
-2. **File name.** A clear BPM in the name (`137bpm`, `137 BPM`, `bpm137`) is used as is. A bare number (`loop_137_Am.wav`) is used only when the onsets agree with it.
+2. **File name.** A clear BPM in the name (`137bpm`, `137 BPM`, `bpm137`) is used as is. A bare number (`loop_137_Am.wav`) is used only when the onsets agree with it. Then the same for the names of the file's folders, nearest first, up to three levels up (a kit's `Song 150 BPM/Stems/Bass.wav` gets 150); a folder named with a range such as `120-130 BPM` doesn't count.
 3. **Onsets.** A tempo estimate from the onsets detected by fatyzzz Transients, cross-checked with a second estimate from the audio's repetition, so 4-, 8- or 16-bar loops vote for the right beat.
 4. **Loop length.** For files up to 120 s, the file's length (with and without codec padding, trailing zeros or leading silence) is turned into candidate tempos for 4, 8, 16, 32... beats. A candidate close to the onset estimate whose grid the onsets fit best wins.
 5. **Exact loop.** If the file is exactly a whole number of bars at a whole BPM and the onsets fit that grid well enough, that tempo is used, also for pads and risers with few onsets. Very slow or very fast results are doubled or halved when the onsets allow it.
 6. **Snap.** Rounded to a whole BPM when within 0.3 BPM, to .5 only when that is clearly closer.
-7. **Stems.** Files of the same length in the same folder analysed in one session get the same tempo, unless a file clearly fits its own tempo better.
+7. **Stems.** Files of the same length in the same folder analysed in one session get the same tempo, unless a file clearly fits its own tempo better. When several files of the same length are dropped together, Bitwig analyses a mix of them once; this mod decides that mix's tempo from the tag or name most of the files carry, else from the mix's audio.
+
+**Long files.** Files over 40 s are analysed from three loud 12 s excerpts instead of the whole file, so a 4-minute MP3 is decided in about 150 ms.
+
+**Late result.** When the analysis isn't ready within the import's 300 ms, the event keeps Bitwig's tempo for the moment and gets this mod's tempo when it's done, in the import's own undo step where possible. An event whose tempo or stretch you changed meanwhile, or that you deleted, is left alone.
+
+**Tempo changes.** Files of 30 s or more also get a tempo map in the background: steady sections, jumps and ramps between them, or `variable` for live playing that wanders. It is always logged, for example `tempo map: song.wav: 140.00 (0:00–1:42) → ramp → 172.00 (1:58–3:30)`. With *Tempo changes: Warp markers* a file with several sections gets warp markers on its new events, so every beat lands on the beat grid. The markers are written once, in the import's undo step when the map is ready in time, otherwise in one *Detect Tempo Map* step.
 
 If nothing is confident (pads, too few onsets, a decoding error), Bitwig's own result is used. When this mod gives a tempo, Bitwig's own file-name check that runs afterwards keeps it.
 
@@ -35,10 +41,12 @@ Settings > Mods > fatyzzz Tempo:
 | Tempo range from / to (BPM) | 70 / 180 | Estimates are folded into this range by halving or doubling. |
 | Snap to whole BPM | on | Round to a whole BPM within 0.3 BPM. |
 | Use tempo in file name | on | Step 2 above. |
+| Tempo changes | Off | *Warp markers*: events of files with tempo sections get warp markers (see Tempo changes). The map is logged either way. |
 
 ## Limits
 
-- The result is one constant tempo: where Bitwig's guess had a beat grid with tempo changes, this mod's tempo replaces it when confident.
+- The import's tempo is one constant tempo: where Bitwig's guess had a beat grid with tempo changes, this mod's tempo replaces it when confident. Files with tempo sections get warp markers only with *Tempo changes: Warp markers*.
+- No tempo map for files under 30 s, no tempo changes inside a section, no time-signature changes, and the project tempo is not changed.
 
 ## Requires
 

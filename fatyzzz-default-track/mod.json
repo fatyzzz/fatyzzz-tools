@@ -4,7 +4,7 @@
     "id": "fatyzzz-default-track",
     "name": "Arranger: fatyzzz Default Track",
     "area": "Arranger",
-    "version": "0.1.0-dev.1",
+    "version": "0.1.1",
     "author": "fatyzzz",
     "description": "Experimental. Every new empty audio or instrument track you add gets the track preset you chose, in the same undo step.",
     "documentation": "readme"
@@ -52,6 +52,30 @@
       "name": "beI",
       "descriptor": "(Laaq;LlYN;Lcom/bitwig/base/async/Pv;)Z"
     },
+    "bBY.beI": {
+      "kind": "method",
+      "owner": "bBY",
+      "name": "beI",
+      "descriptor": "(LfV;)LYCD;"
+    },
+    "com.bitwig.flt.document.core.iface.uVN.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/iface/uVN",
+      "name": "beI",
+      "descriptor": "(Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V"
+    },
+    "com.bitwig.flt.control_surface.proxy.ApplicationProxy.doCreateAudioTrack": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/control_surface/proxy/ApplicationProxy",
+      "name": "doCreateAudioTrack",
+      "descriptor": "(I)V"
+    },
+    "com.bitwig.flt.control_surface.proxy.ApplicationProxy.doCreateInstrumentTrack": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/control_surface/proxy/ApplicationProxy",
+      "name": "doCreateInstrumentTrack",
+      "descriptor": "(I)V"
+    },
     "BRd.beI": {
       "kind": "method",
       "owner": "BRd",
@@ -96,6 +120,51 @@
       "bridge": {
         "method": "insert",
         "descriptor": "(LOUi;Laaq;LlYN;Lcom/bitwig/base/async/Pv;)Z",
+        "args": []
+      }
+    },
+    {
+      "id": "empty-space-new-track",
+      "target": "bBY.beI",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEINTERFACE",
+        "target": "com.bitwig.flt.document.core.iface.uVN.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "emptySpaceInsert",
+        "descriptor": "(Lcom/bitwig/flt/document/core/iface/uVN;Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "controller-new-audio-track",
+      "target": "com.bitwig.flt.control_surface.proxy.ApplicationProxy.doCreateAudioTrack",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEINTERFACE",
+        "target": "com.bitwig.flt.document.core.iface.uVN.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "controllerAudioInsert",
+        "descriptor": "(Lcom/bitwig/flt/document/core/iface/uVN;Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "controller-new-instrument-track",
+      "target": "com.bitwig.flt.control_surface.proxy.ApplicationProxy.doCreateInstrumentTrack",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEINTERFACE",
+        "target": "com.bitwig.flt.document.core.iface.uVN.beI",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "controllerInstrumentInsert",
+        "descriptor": "(Lcom/bitwig/flt/document/core/iface/uVN;Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V",
         "args": []
       }
     },

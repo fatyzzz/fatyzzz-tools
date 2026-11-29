@@ -1,6 +1,8 @@
 package io.github.fatyzzz.defaulttrack;
 
 import bitwig.obf.BRd; // turns dropped/inserted sample files into clips
+import bitwig.obf.GRp; // a track selection (the inserted track gets selected)
+import bitwig.obf.bBY; // the empty space below/around the tracks (arranger headers, mixer, launcher): its context menu
 import bitwig.obf.OUi; // an insertion point; beI(aaq, lYN, Pv) inserts clipboard content there (in an undo step)
 import bitwig.obf.UXW; // track kind: beI = normal tracks
 import bitwig.obf.XAe; // app info: unz() the version string documents are loaded with
@@ -20,6 +22,10 @@ import bml.api.Return;
 import bml.api.This;
 import bml.notifications.Notifications;
 import com.bitwig.base.async.Pv;
+import com.bitwig.flt.control_surface.proxy.ApplicationProxy; // controller API: Application.createAudioTrack etc.
+import com.bitwig.flt.document.core.iface.clipboard.track.TrackHeaderInsertionPoint;
+import com.bitwig.flt.document.core.iface.uVN; // a track group; beI(zCn, int, boolean, GRp) inserts a track at an index
+import com.bitwig.flt.document.core.iface.zCn; // a track
 import com.bitwig.flt.document.core.iface.clipboard.track.PPR; // track clipboard content
 import com.bitwig.flt.document.core.master.Chu;
 import com.bitwig.flt.document.core.master.CmH;
@@ -35,7 +41,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * oKd.Gef(fV) is what Add Audio Track / Add Instrument Track run (action, shortcut, menus, touch tool): it makes a
+ * oKd.Gef(fV) is what Add Audio Track / Add Instrument Track run (action, shortcut, track menus, touch tool; the empty-space menu and controller API: see below): it makes a
  * new empty track and inserts it through the clipboard path at the right place (one undo step, the new track
  * selected). We swap only that insert's content for the preset's tracks, copied the way noctweaks-track-presets
  * adds a preset (load the .bwproject, take its top-level tracks, insert them with the copy flag). Paste, duplicate,
@@ -74,6 +80,53 @@ public final class DefaultTrackHooks {
             }
         }
         return at.beI(content, flags, done);
+    }
+
+    // ---- new empty tracks that don't go through oKd.Gef ----
+    //
+    // The context menu of the empty space in the track list (bBY: below the tracks in the arranger header column, the
+    // mixer, the launcher) rebinds Add Audio/Instrument Track to its own bBY.beI(fV), and the controller API's
+    // Application.createAudioTrack/createInstrumentTrack run ApplicationProxy.doCreate*Track. All three make the empty
+    // track with uVN.beI(fV) and insert it with uVN.beI(zCn, index, false, selection). We replace only that insert:
+    // the preset's tracks go in at the same index through the same clipboard insert oKd uses (one undo step). There is
+    // no lower point to hook: below these the empty-track factory (GJy.Gef(fV)) and the track insert (GJy.MgQ) are
+    // shared with project loading, DAWproject import, file drops, slicing, paste and undo.
+
+    @Hook(id = "empty-space-new-track", target = bBY.class, method = "beI(LfV;)LYCD;", at = At.REPLACE_CALL,
+            callOwner = uVN.class, call = "beI(Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V")
+    public static void emptySpaceInsert(uVN group, zCn track, int index, boolean flag, GRp selection) {
+        if (!presetInstead(group, track, index)) group.beI(track, index, flag, selection);
+    }
+
+    // Controller scripts asking for a new audio/instrument track get the preset too: it is a new empty track like any
+    // other, and the script still finds a track of that type at the index it asked for.
+    @Hook(id = "controller-new-audio-track", target = ApplicationProxy.class, method = "doCreateAudioTrack(I)V",
+            at = At.REPLACE_CALL, callOwner = uVN.class, call = "beI(Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V")
+    public static void controllerAudioInsert(uVN group, zCn track, int index, boolean flag, GRp selection) {
+        if (!presetInstead(group, track, index)) group.beI(track, index, flag, selection);
+    }
+
+    @Hook(id = "controller-new-instrument-track", target = ApplicationProxy.class, method = "doCreateInstrumentTrack(I)V",
+            at = At.REPLACE_CALL, callOwner = uVN.class, call = "beI(Lcom/bitwig/flt/document/core/iface/zCn;IZLGRp;)V")
+    public static void controllerInstrumentInsert(uVN group, zCn track, int index, boolean flag, GRp selection) {
+        if (!presetInstead(group, track, index)) group.beI(track, index, flag, selection);
+    }
+
+    /** Inserts the preset's tracks at index instead of track; false: insert track as Bitwig would. */
+    private static boolean presetInstead(uVN group, zCn track, int index) {
+        try {
+            if (!(track instanceof PiT p)) return false;
+            fV type = p.jTT();
+            String rel = Presets.presetForNewTrack(Options.enabled, type == fV.Gef, type == fV.beI, p.YQe().IvP().size(),
+                    Options.audioPreset, Options.instrumentPreset);
+            if (rel == null) return false;
+            PPR preset = load(new File(Presets.folder(), rel));
+            if (preset == null) return false;
+            return new TrackHeaderInsertionPoint(group, UXW.beI, index).beI(preset, lYN.beI.beI(rtB.Gef, true), null);
+        } catch (Throwable t) {
+            MOD.log("default track: inserting the preset failed, adding the empty track", t);
+            return false;
+        }
     }
 
     // ---- audio tracks Bitwig makes for audio files dropped into empty space ----

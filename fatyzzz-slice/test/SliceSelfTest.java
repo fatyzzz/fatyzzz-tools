@@ -4,6 +4,7 @@ import io.github.fatyzzz.slice.core.Declick.Part;
 import io.github.fatyzzz.slice.core.Declick.Pt;
 import io.github.fatyzzz.slice.core.Declick.Win;
 import io.github.fatyzzz.slice.core.Lf;
+import io.github.fatyzzz.slice.core.Stems;
 import io.github.fatyzzz.slice.core.Tail;
 import java.util.List;
 import java.util.Locale;
@@ -87,7 +88,64 @@ public final class SliceSelfTest {
         List<Win> df = Declick.windows(new double[] {0, 0.32}, ts, 0.8, tl, new Opts(0.002, 0.002, 0.02, 1, true));
         check(Math.abs(df.get(0).fadeOut() - per / 4) < 0.002, "fixed on a bass: quarter period " + df);
         tails();
+        stems();
         System.out.println("SLICE_OK");
+    }
+
+    /** Stems.reason: separated/exported song parts are stems (Auto keeps them out of Slice), loops and one-shots aren't. */
+    static void stems() {
+        String cache = "/Users/u/Library/Application Support/BML/mods/audio-analysis-runtime/runtime/cache/stems/a665/htdemucs/Song/";
+        for (String s : new String[] {"vocals", "drums", "bass", "other"})
+            check(Stems.reason(cache + s + ".wav", -1, 0) != null, "separation cache: " + s);
+        check(Stems.reason("/Users/u/separated/htdemucs/Song/drums.wav", 5, 0) != null, "Demucs CLI output folder");
+        check(Stems.reason("/Users/u/Music/Song/Song - Drums.wav", 234, 3) != null, "stem name with siblings");
+        check(Stems.reason("/Users/u/Music/Song/Song (Instrumental).wav", 234, 0) != null, "long stem name alone");
+        check(Stems.reason("/Users/u/Music/Song/Song_vox.wav", 35, 2) != null, "35 s stem name with siblings");
+        check(Stems.reason("/Users/u/Music/Song/Track 3.wav", 200, 2) != null, "long same-length siblings");
+        check(Stems.reason("/Users/u/Music/Track 3.wav", 200, 0) == null, "a single full mix");
+        check(Stems.reason("/Users/u/Music/Song/bass.wav", 40, 0) == null, "40 s, stem name, no siblings");
+        // drum loops up to 16 bars stay with the Auto pick (Beats+), siblings or not
+        check(Stems.reason("/V/Drum Loops/KSHMR Acoustic Drum Loop 09 - 100BPM.wav", 16 * 4 * 60 / 100.0, 12) == null, "named loop, 16 bars");
+        check(Stems.reason("/V/breaks/TCP_2022-04_break_1.wav", 16 * 4 * 60 / 100.0, 20) == null, "break, 16 bars at 100");
+        check(Stems.reason("/V/halftime/HT_70_beat_3.wav", 16 * 4 * 60 / 70.0, 20) == null, "16 bars at 70 BPM");
+        check(Stems.reason("/V/kits/drums_128_full.wav", 8 * 4 * 60 / 128.0, 9) == null, "8-bar drums kit file");
+        check(Stems.reason("/V/loops/tp_174_bass_loop_ghoop.wav", 90, 3) == null, "long bass loop named loop");
+        check(Stems.reason("/V/shots/Kick 01.wav", 0.4, 30) == null, "one-shot");
+        check(Stems.reason(null, 100, 3) == null, "no file");
+        String kit = "/V/LONELINESS PACK 3/1. [LON] Construction Kits (4)/1. Song 150 BPM [F]/";
+        check(Stems.reason(kit + "Stems/Screech.wav", 12.8, 0) != null, "8-bar part in a kit's Stems folder");
+        check(Stems.reason(kit + "FULL.wav", 64, 0) != null, "the mix of a construction kit");
+        check(Stems.reason("/V/Song/STEMS/Lead.wav", 25.6, 0) != null, "stems folder");
+        check(Stems.reason("/V/Stems/a/b/c/Lead.wav", 25.6, 0) == null, "stems folder four levels up");
+        check(Stems.reason("/V/Stemsy Pack/Lead.wav", 25.6, 0) == null, "folder word that only starts with stem");
+        // headers and folders on disk
+        try {
+            java.nio.file.Path d = java.nio.file.Files.createTempDirectory("sliceselftest"); // not "stems-": that folder name makes every file in it a stem
+            java.io.File song = d.resolve("song").toFile(), lone = d.resolve("lone").toFile(), sep = d.resolve("htdemucs").toFile();
+            song.mkdir(); lone.mkdir(); sep.mkdir();
+            int sr = 8000, n = 31 * sr;
+            wav(new java.io.File(song, "Song_vocals.wav"), sr, n);
+            wav(new java.io.File(song, "Song_drums.wav"), sr, n);
+            wav(new java.io.File(lone, "Song_bass.wav"), sr, n);
+            wav(new java.io.File(lone, "Other take.wav"), sr, n + 100);
+            wav(new java.io.File(sep, "drums.wav"), sr, 2 * sr);
+            check(Stems.reason(new java.io.File(song, "Song_vocals.wav")) != null, "two same-length named WAVs");
+            check(Stems.reason(new java.io.File(lone, "Song_bass.wav")) == null, "31 s, a sibling 100 frames off");
+            check(Stems.reason(new java.io.File(sep, "drums.wav")) != null, "short file in a Demucs folder");
+            check(Stems.reason(new java.io.File(lone, "missing.wav")) == null, "missing file");
+            System.out.println("stems: " + Stems.reason(new java.io.File(song, "Song_vocals.wav")));
+            for (java.io.File dir : new java.io.File[] {song, lone, sep}) { for (java.io.File f : dir.listFiles()) f.delete(); dir.delete(); }
+            d.toFile().delete();
+        } catch (java.io.IOException e) {
+            throw new AssertionError("stems temp files: " + e);
+        }
+    }
+
+    /** A silent 8-bit mono WAV of n frames. */
+    static void wav(java.io.File f, int sr, int n) throws java.io.IOException {
+        javax.sound.sampled.AudioFormat fmt = new javax.sound.sampled.AudioFormat(sr, 8, 1, true, false);
+        javax.sound.sampled.AudioInputStream in = new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(new byte[n]), fmt, n);
+        javax.sound.sampled.AudioSystem.write(in, javax.sound.sampled.AudioFileFormat.Type.WAVE, f);
     }
 
     /** Old vs new on one arrangement of the kick loop; asserts the new plan is far cleaner. */

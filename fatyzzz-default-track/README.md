@@ -16,7 +16,7 @@ The list is read when the Settings window is first built: presets saved later sh
 
 ## What it does
 
-When you add a new audio track (Add Audio Track from its shortcut, the Commander, the track context menu or the touch tool), the preset's top-level tracks are inserted where the empty track would have gone. It is one undo step and lands in the same place, inside a group too. The track keeps the name stored in the preset.
+When you add a new audio track (Add Audio Track from its shortcut, the Commander, the main menu, the context menu of a track or of the empty space in the track list, the mixer or the clip launcher, the touch tool, or a controller script), the preset's top-level tracks are inserted where the empty track would have gone. It is one undo step and lands in the same place, inside a group too. The track keeps the name stored in the preset.
 
 The preset is loaded the way noctweaks Track Presets loads one from the browser. noctweaks doesn't need to be installed.
 
@@ -33,7 +33,6 @@ It acts only when every clip of that drop was just made from a file, so pasting 
 ## Not covered yet
 
 - **The new-track browser**, the popup where you pick a device for a new track. That's where noctweaks offers its presets, so it's left to it.
-- Tracks added by controller scripts.
 - A My Library folder moved away from `~/Documents/Bitwig Studio/Library`.
 
 ## Requires

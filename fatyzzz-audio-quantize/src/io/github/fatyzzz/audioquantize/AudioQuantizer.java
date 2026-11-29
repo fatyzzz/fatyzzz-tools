@@ -33,6 +33,7 @@ import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Point;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Timebase;
 import io.github.fatyzzz.audioquantize.core.SliceCore;
 import io.github.fatyzzz.audioquantize.core.SliceCore.Slice;
+import io.github.fatyzzz.audioquantize.core.Stems;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -173,11 +174,15 @@ final class AudioQuantizer {
      * processing stretch mode" (Stretch unless changed). Slice (Beats+): Slice, tail Ping-pong, grain size Large (the
      * fatyzzz-engine Beats+ marker): moved hits keep their attack, gaps are filled. Elastique Pro / Stretch / Repitch: always that.
      * Auto: Beats+ for percussive or chopped audio, Elastique Pro for sustained (Material on the decoded file; the
-     * onset rate, AudioQuantCore.percussive, when the file can't be read).
+     * onset rate, AudioQuantCore.percussive, when the file can't be read); stems (Stems.reason) always Elastique Pro.
      */
     private static void rawMode(poA a, Nr3 content, double dur, Pws pws) {
         int mode = Options.rawMode;
-        if (mode == Options.RAW_AUTO) {
+        String stem = mode == Options.RAW_AUTO ? Stems.reason(a.GKF() == null ? null : a.GKF().tWW()) : null;
+        if (stem != null) {
+            mode = Options.RAW_ELASTIQUE;
+            LOG.log("Auto: stem (" + stem + ") -> Elastique Pro");
+        } else if (mode == Options.RAW_AUTO) {
             Boolean m = AudioMaterial.percussive(a, playing(a, pws));
             int n = content.af().beI().size();
             boolean perc = m != null ? m : AudioQuantCore.percussive(n, dur);

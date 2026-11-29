@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -85,6 +86,25 @@ public class TempoSelfTest {
         float[] song = drums(124, 400, SR, 0, 0.002, 0);
         Tempo.Result sw = Tempo.detect(null, "song.wav", song, SR, new Tempo.Params());
         check("song window 124 -> " + sw, Math.abs(sw.bpm() - 124) < 0.3);
+        // long files: excerpts spread over the file minus intro/outro, the loudest kept in time order (a breakdown is skipped)
+        double[] c = Excerpts.candidates(240);
+        check("excerpts skip intro and outro", c.length == Excerpts.CANDIDATES && c[0] == 240 * Excerpts.EDGE
+                && c[c.length - 1] + Excerpts.LEN_S <= 240 * (1 - Excerpts.EDGE) + 1e-9 && c[1] > c[0]);
+        check("excerpts of a short song stay inside it", Excerpts.candidates(30)[0] >= 0 && Excerpts.candidates(30)[4] + Excerpts.LEN_S <= 30);
+        check("excerpts pick the loud ones, in time order", Arrays.equals(Excerpts.pick(new double[] {0.3, 0.05, 0.4, 0.35, 0.1}), new int[] {0, 2, 3}));
+        // ours after the import: only onto a still stretched event whose warp is what the import gave it, only when different
+        double[] warp = {1, 0, 0.48, 7.7};
+        check("late: unchanged event gets ours", Tempo.lateApply(warp, warp.clone(), 101, 101.003));
+        check("late: same as Bitwig's, no change", !Tempo.lateApply(warp, warp.clone(), 101, 101.0002));
+        check("late: user changed the tempo", !Tempo.lateApply(warp, new double[] {1, 0, 0.5, 8}, 101, 101.003));
+        check("late: user turned stretch off", !Tempo.lateApply(warp, new double[] {0, 0, 0.48, 7.7}, 101, 101.003));
+        check("late: imported unstretched", !Tempo.lateApply(new double[] {0, 0, 0.48, 7.7}, new double[] {0, 0, 0.48, 7.7}, 101, 101.003));
+        check("late: no tempo of ours", !Tempo.lateApply(warp, warp.clone(), -1, 101.003));
+        // a late map: only the placed copy of an event gets it, never its unplaced source too; none placed: all
+        Object src = "source", copy = "copy";
+        check("map late: only the placed copy", TempoMap.lateTargets(List.of(src, copy), e -> e == copy).equals(List.of(copy)));
+        check("map late: none placed, all", TempoMap.lateTargets(List.of(src), e -> false).equals(List.of(src)));
+        TempoMapTest.run();
         if (fails > 0) { System.out.println("TEMPO_FAILED " + fails); System.exit(1); }
         System.out.println("TEMPO_OK");
     }
@@ -120,6 +140,27 @@ public class TempoSelfTest {
         check("weak far", Meta.weakName("kit_137_Am.wav", 120) == -1);
         check("weak rate", Meta.weakName("44k_24bit_96.wav", 44.2) == -1);
         check("weak bit", Meta.weakName("loop 24bit.wav", 120) == -1);
+
+        // folder names, nearest first; a tempo range isn't a hint; the file's own name wins
+        Tempo.Params p = new Tempo.Params();
+        File kit = new File("/x/Kits 140 BPM/1. Song 150 BPM [F]/Stems");
+        check("folder hint", Tempo.meta(new File(kit, "Bass 1(intro).wav"), "Bass 1(intro).wav", 25.6, p).bpm() == 150);
+        check("folder hint source", Tempo.meta(new File(kit, "Drums.wav"), "Drums.wav", 25.6, p).source().equals("name"));
+        check("file name over folder", Tempo.meta(new File(kit, "fx 128bpm.wav"), "fx 128bpm.wav", 0, p).bpm() == 128);
+        check("range folder no hint", Tempo.meta(new File("/x/120-130 BPM/Loops/a.wav"), "a.wav", 0, p) == null);
+        check("folders 3 up", Tempo.meta(new File("/x/150 BPM/a/b/c/d.wav"), "d.wav", 0, p) == null);
+        p.useName = false;
+        check("folder hint off with names", Tempo.meta(new File(kit, "Drums.wav"), "Drums.wav", 0, p) == null);
+        check("weak folder number", Meta.weakName("Song_150_F", 149.9) == 150);
+
+        // a group Bitwig mixes and analyses as one: the tempo most members carry
+        p.useName = true;
+        Tempo.Result g = Tempo.groupMeta(List.of(new File("/x/a/Lead 140bpm.wav"), new File("/x/a/Pad 150bpm.wav"),
+                new File("/x/a/Bass 150 BPM.wav"), new File("/x/a/Vox.wav")), 0, p);
+        check("group majority: " + g, g != null && g.bpm() == 150);
+        check("group tie: first", Tempo.groupMeta(List.of(new File("/x/a/b 140bpm.wav"), new File("/x/a/c 150bpm.wav")), 0, p).bpm() == 140);
+        check("group via folder", Tempo.groupMeta(List.of(new File(kit, "Screech.wav"), new File(kit, "Tonal Bass F Lead.wav")), 0, p).bpm() == 150);
+        check("group no hint", Tempo.groupMeta(List.of(new File("/x/a/Vox.wav"), new File("/x/a/Pad.wav")), 0, p) == null);
     }
 
     static void acid() throws IOException {

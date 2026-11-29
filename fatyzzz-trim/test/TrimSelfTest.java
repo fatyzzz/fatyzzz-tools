@@ -90,9 +90,12 @@ public final class TrimSelfTest {
         check("file", r.soundFirst() >= on && r.soundFirst() < on + SR / 1000 && r.sampleRate() == SR, r);
 
         plan();
+        late();
         grid();
+        tempoChanges();
         gap();
         stems();
+        kitStems();
         System.out.println("TRIM_OK");
     }
 
@@ -220,12 +223,33 @@ public final class TrimSelfTest {
         float[] late = new float[SR];
         for (int i = 1105 + SR * 6 / 10; i < SR; i++) late[i] = (float) (0.5 * Math.sin(2 * Math.PI * 440 * i / SR + 1));
         check("lead past 500 ms", Trim.leadStart(new float[][] {late}, SR, 1105) == -1, null);
+        realFile();
+    }
+
+    /** The file from the live bug (ID3v2 with a cover, no info tag, "LAME" deep in the data), when present. */
+    static void realFile() throws Exception {
+        File f = new File(System.getProperty("user.home"), "Downloads/Telegram Desktop/2-Gesaffelstein-Opr-XMB5T2.mp3");
+        if (!f.isFile()) { System.out.println("skip real file: absent"); return; }
+        Trim.Gap g = Trim.codecGap(f);
+        check("real file gap", g.samples() == 1105 && g.sampleRate() == 44100 && g.kind().equals("mp3-no-info-tag"), g);
+        if (!new File(io.github.fatyzzz.transients.core.AudioDecoder.ffmpeg).canExecute()) { System.out.println("skip real file start: no ffmpeg"); return; }
+        Trim.Gap s = Trim.importStart(f, true, true, Trim.GAP_MAX_MS);
+        // raw decode: first sample over -80 dBFS at 3249, over -40 dBFS at 4095; the start must be just before the sound
+        check("real file start", s.samples() > 3249 - 2 * 88 && s.samples() < 4095 && s.sampleRate() == 44100, s);
+        check("real file codec only", Trim.importStart(f, true, false, 80).samples() == 1105, null);
+        // a WAV made from it (ffmpeg's raw decode) is found by its MP3 frame grid; 7 samples off the grid it is music
+        float[][] raw = CodecGap.ffmpegHead(f, 44100, 1300).ch();
+        check("real file decode on the mp3 grid", CodecGap.rawMp3Decode(raw, 44100) && Trim.pcmGap(raw, 44100, 80) == 1105, null);
+        float[][] off = {java.util.Arrays.copyOfRange(raw[0], 7, raw[0].length), java.util.Arrays.copyOfRange(raw[1], 7, raw[1].length)};
+        check("real file decode off the grid", !CodecGap.rawMp3Decode(off, 44100) && Trim.pcmGap(off, 44100, 80) == 0, null);
     }
 
     static void put(byte[] b, int at, String s) {
         byte[] x = s.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
         System.arraycopy(x, 0, b, at, x.length);
     }
+
+
 
     /** Stems that start together are trimmed together; fades, short gaps and silent events are left alone. */
     static void plan() {
@@ -246,64 +270,181 @@ public final class TrimSelfTest {
     }
 
     /**
-     * A synthetic song for GridAlign: kicks on beats (breaks of 4 bars every 16, syncopated kick on the 8th before
-     * beat 3 when sync), snares on 2 and 4, hats on 8ths humanized +-3 ms, swung 16ths (late by swing) when swing > 0,
-     * all delayed by delay; tempo from bpm to bpmEnd (linear drift when they differ). Returns {all, weights, kicks, weights}.
+     * A synthetic track for GridAlign at sr: kicks (a falling sine with a click, starting at phase 0, so the first
+     * sample is the attack start) on every beat (breaks of 2 bars every 16) and on the 8th before beat 3 when sync,
+     * noise snares on 2 and 4, quiet hats on 8ths, a bass sine underneath from the first kick on; true tempo bpm, the kicks off the grid by
+     * delay (s), the first beat at first (s). Returns the stereo audio; kickAt(beat) gives where each kick starts.
      */
-    static double[][] song(double bpm, double bpmEnd, double delay, boolean sync, double swing, long seed) {
+    static float[][] track(double bpm, double delay, double first, boolean sync, double len, long seed) {
         Random r = new Random(seed);
-        java.util.List<double[]> all = new java.util.ArrayList<>(), kick = new java.util.ArrayList<>();
-        double beat = 0, t = 0;
-        for (int b = 0; t < 100; b++) {
-            double P = 60 / (bpm + (bpmEnd - bpm) * t / 100);
-            boolean brk = b % 64 >= 48;
-            if (!brk) { all.add(new double[] {t + delay, 1.8}); kick.add(new double[] {t + delay, 1.8}); }
-            if (sync && !brk && b % 4 == 1) { all.add(new double[] {t + P / 2 + delay, 1.6}); kick.add(new double[] {t + P / 2 + delay, 1.6}); }
-            if (b % 2 == 1) all.add(new double[] {t + delay, 1.5});
-            for (int h = 0; h < 2; h++) all.add(new double[] {t + h * P / 2 + delay + (r.nextDouble() - 0.5) * 0.006, 0.6});
-            if (swing > 0) for (int h = 0; h < 2; h++) all.add(new double[] {t + (2 * h + 1) * P / 4 + swing + delay, 0.5});
-            t += P;
-            beat++;
+        int n = (int) (len * SR);
+        float[] x = new float[n];
+        int b0 = (int) Math.round((first + delay) * SR); // silence before the first kick
+        for (int i = b0; i < n; i++) x[i] = (float) (0.08 * Math.sin(2 * Math.PI * 55 * (i - b0) / SR) * Math.min(1, (i - b0) / (0.2 * SR)));
+        double P = 60 / bpm;
+        for (int b = 0; first + b * P < len - 1; b++) {
+            double t = first + b * P;
+            boolean brk = b % 64 >= 56;
+            if (!brk) kick(x, t + delay);
+            if (sync && !brk && b % 4 == 1) kick(x, t + P / 2 + delay);
+            if (b % 2 == 1) burst(x, t + delay, 0.4, 0.12, r);
+            for (int h = 0; h < 2; h++) burst(x, t + h * P / 2 + delay, 0.06, 0.02, r);
         }
-        all.sort((a, b) -> Double.compare(a[0], b[0]));
-        double[][] out = new double[4][];
-        out[0] = all.stream().mapToDouble(a -> a[0]).toArray();
-        out[1] = all.stream().mapToDouble(a -> a[1] * a[1]).toArray();
-        out[2] = kick.stream().mapToDouble(a -> a[0]).toArray();
-        out[3] = kick.stream().mapToDouble(a -> a[1] * a[1]).toArray();
-        return out;
+        return new float[][] {x, x.clone()};
     }
 
-    static GridAlign.Result align(double[][] s, double origin, double hint) {
-        return GridAlign.analyse(s[0], s[1], s[2], s[3], origin, hint);
+    static void kick(float[] x, double t) {
+        int s = (int) Math.round(t * SR);
+        double ph = 0;
+        for (int k = 0; k < SR / 4 && s + k < x.length; k++) {
+            double f = 50 + 120 * Math.exp(-k / (0.03 * SR));
+            x[s + k] += (float) (0.7 * Math.sin(ph) * Math.exp(-k / (0.12 * SR)) + (k < SR / 2000 ? 0.15 * Math.sin(2 * Math.PI * 3000 * k / SR) : 0));
+            ph += 2 * Math.PI * f / SR;
+        }
+    }
+
+    static void burst(float[] x, double t, double amp, double dur, Random r) {
+        int s = (int) Math.round(t * SR);
+        for (int k = 0; k < dur * SR && s + k < x.length; k++) x[s + k] += (float) (amp * (r.nextDouble() * 2 - 1) * Math.exp(-k / (dur * SR / 4)));
+    }
+
+    /**
+     * The grid step on a synthetic track as the import runs it: content start at origin (s), an event tempo of
+     * eventBpm (a constant warp map). Checks that the kick at 13.1 (beat 48) lands on its line within 0.1 ms.
+     */
+    static GridAlign.Result gridCase(String what, double bpm, double eventBpm, double delay, double first, double origin, boolean sync) {
+        float[][] a = track(bpm, delay, first, sync, 70, what.hashCode());
+        GridAlign.Kicks k = GridAlign.kicks(a, SR);
+        double spb = 60 / eventBpm;
+        GridAlign.Result g = GridAlign.analyse(k, t -> t / spb, b -> b * spb, origin);
+        double start = origin + (Double.isNaN(g.shift()) ? 0 : g.shift());
+        // the true kick start nearest bar 13.1 after the move, against where 13.1 now is
+        double line = start + 48 * spb, P = 60 / bpm, beat = Math.round((line - first - delay) / P);
+        double truth = first + beat * P + delay;
+        check(what + ": kick at 13.1 within 0.1 ms (" + String.format(java.util.Locale.ROOT, "%+.3f ms", (truth - line) * 1000) + ")",
+                Math.abs(truth - line) <= 0.0001 && Math.abs(g.after()) <= 0.0001, g.log());
+        return g;
     }
 
     static void grid() {
-        GridAlign.Result g = align(song(128, 128, 0.012, false, 0, 1), 0, Double.NaN);
-        check("grid 12 ms", near(g.shift(), 0.012, 0.0002) && near(g.bpm(), 128, 0.001), g.log());
-        g = align(song(128, 128, 0, false, 0, 2), 0, Double.NaN);
-        check("grid on time", g.shift() == 0 && near(g.x(), 0, 0.0005), g.log());
-        g = align(song(124, 124, 0.025, false, 0, 3), 0.004, Double.NaN); // origin: the grid starts where the music does
-        check("grid origin", near(g.shift(), 0.021, 0.0002), g.log());
-        g = align(song(126, 126, 0.007, true, 0, 4), 0, Double.NaN);
-        check("grid syncopated", near(g.shift(), 0.007, 0.0002), g.log());
-        g = align(song(100, 100, 0.006, false, 0.02, 5), 0, Double.NaN);
-        check("grid swing", near(g.shift(), 0.006, 0.0002) && near(g.swing(), 0.026, 0.001), g.log());
-        g = align(song(127.93, 127.93, 0.015, false, 0, 6), 0, GridAlign.nameBpm("Track_128bpm_Fmin.wav"));
-        check("grid name tempo off", near(g.shift(), 0.015, 0.0002) && near(g.bpm(), 127.93, 0.002), g.log());
-        g = align(song(126, 130, 0.012, false, 0, 7), 0, Double.NaN);
-        check("grid tempo drift", g.shift() == 0, g.log());
-        g = align(song(128, 128, 0.060, false, 0, 8), 0, Double.NaN);
-        check("grid musical offset", g.shift() == 0, g.log());
-        g = align(song(128, 128, 0.0005, false, 0, 9), 0, Double.NaN);
-        check("grid under 1 ms", g.shift() == 0, g.log());
+        // attack starts: a kick on silence, on a bass, right after another kick's tail; within 3 samples (0.06 ms)
+        for (double floor : new double[] {0, 0.08, 0.3}) {
+            float[] x = new float[SR];
+            for (int i = 0; i < SR; i++) x[i] = (float) (floor * Math.sin(2 * Math.PI * 55 * i / SR));
+            kick(x, 0.3);
+            kick(x, 0.5);
+            float[][] ch = {x};
+            int e1 = GridAlign.attack(ch, SR, (int) (0.302 * SR)) - (int) Math.round(0.3 * SR);
+            int e2 = GridAlign.attack(ch, SR, (int) (0.497 * SR)) - (int) Math.round(0.5 * SR);
+            check("attack start, floor " + floor, Math.abs(e1) <= 3 && Math.abs(e2) <= 3, e1 + " " + e2);
+        }
+        GridAlign.Result g = gridCase("late 0.3 ms", 120, 120, 0.0003, 0.1, 0.1, false);
+        check("late 0.3 ms: trimmed", near(g.shift(), 0.0003, 0.0001) && g.unit() == 1, g.log());
+        g = gridCase("late 7 ms", 120, 120, 0.007, 0.1, 0.1, false);
+        check("late 7 ms: trimmed", near(g.shift(), 0.007, 0.0001), g.log());
+        g = gridCase("late 25 ms", 128, 128, 0.025, 0.05, 0.05, false);
+        check("late 25 ms: trimmed", near(g.shift(), 0.025, 0.0001), g.log());
+        g = gridCase("early 5 ms after a trimmed silence", 120, 120, -0.005, 0.1, 0.1, false);
+        check("early 5 ms: starts earlier", near(g.shift(), -0.005, 0.0001), g.log());
+        g = gridCase("early 5 ms at the file start", 120, 120, -0.005, 0.5, 0, false); // the first kick at 495 ms
+        check("early 5 ms at the start: trims to the next beat", near(g.shift(), 0.495, 0.0001) && g.log().contains("next beat"), g.log());
+        // the live warp map clamps beats before the file start to 0 s: early kicks must not give a negative content start
+        g = GridAlign.analyse(GridAlign.kicks(track(120, -0.0003, 0.5, false, 70, 12), SR), t -> t * 2, b -> Math.max(0, b) / 2, 0);
+        check("early 0.3 ms at the start, clamped map: next beat, never earlier", near(g.shift(), 0.4997, 0.0001) && g.beats() > 0, g.log());
+        g = gridCase("syncopated", 126, 126, 0.007, 0.1, 0.1, true);
+        check("syncopated: trimmed", near(g.shift(), 0.007, 0.0001), g.log());
+        g = GridAlign.analyse(GridAlign.kicks(track(119.98, 0.007, 0.1, false, 70, 13), SR), t -> t * 2, b -> b / 2, 0.1);
+        check("tempo off: drift reported, not aligned", g.log().contains("drift") && Double.isNaN(g.shift()), g.log());
+        // kicks early, the start can't go earlier and there is music before the next beat: left alone
+        float[][] a = track(120, -0.005, 0.5, false, 70, 11);
+        for (int i = 0; i < SR / 4; i++) a[0][i] = a[1][i] = (float) (0.3 * Math.sin(2 * Math.PI * 440 * i / SR));
+        g = GridAlign.analyse(GridAlign.kicks(a, SR), t -> t * 2, b -> b / 2, 0);
+        check("early, music before the next beat: left alone", Double.isNaN(g.shift()) && g.log().contains("would cut music"), g.log());
+        // no grid: random hits
         Random r = new Random(10);
-        double[] rt = new double[400], rw = new double[400];
-        for (int i = 0; i < 400; i++) { rt[i] = i * 0.25 + r.nextDouble() * 0.2; rw[i] = 1; }
-        g = GridAlign.analyse(rt, rw, rt, rw, 0, Double.NaN);
-        check("grid random onsets", g.shift() == 0, g.log());
-        check("name bpm", GridAlign.nameBpm("035_Full_Mix_122bpm_C") == 122 && GridAlign.nameBpm("Last Song 162.500bpm 03") == 162.5
-                && Double.isNaN(GridAlign.nameBpm("Kit_05_(Key_F#)")) && GridAlign.nameBpm("x 90 BPM") == 90, null);
+        float[] x = new float[60 * SR];
+        for (double t = 0.1; t < 59; t += 0.15 + r.nextDouble() * 0.6) kick(x, t);
+        g = GridAlign.analyse(GridAlign.kicks(new float[][] {x}, SR), t -> t * 2, b -> b / 2, 0);
+        check("random hits: no grid", Double.isNaN(g.x()) && g.log().startsWith("skipped"), g.log());
+    }
+
+    /**
+     * A late check result: the factory's event (never placed) and the copy Bitwig placed get it once, on the copy; a
+     * second application changes nothing (content no longer at the file start), so it opens no undo step.
+     */
+    static void late() {
+        record E(String name, boolean placed) {}
+        E orig = new E("factory event", false), copy = new E("placed copy", true);
+        check("late: only the placed copy", TrimPlan.lateTargets(List.of(orig, copy), E::placed).equals(List.of(copy)), null);
+        check("late: none placed, all", TrimPlan.lateTargets(List.of(orig), E::placed).equals(List.of(orig)), null);
+        Trim.Gap g = new Trim.Gap(1105, 44100, "mp3-no-info-tag");
+        double first = Trim.gapToApply(0, g);
+        check("late: first application changes", TrimPlan.changes(0, first), first);
+        check("late: second application, no change, no undo step", !TrimPlan.changes(first, first + Trim.gapToApply(first, g)), null);
+        check("late: nothing planned", !TrimPlan.changes(0, Double.NaN), null);
+    }
+
+    /** Kicks on the given beat times (s) plus snares and hats, a bass underneath; like track() with any tempo map. */
+    static float[][] trackAt(double[] beats, double delay, double len, long seed) {
+        Random r = new Random(seed);
+        float[] x = new float[(int) (len * SR)];
+        int b0 = (int) Math.round((beats[0] + delay) * SR);
+        for (int i = b0; i < x.length; i++) x[i] = (float) (0.08 * Math.sin(2 * Math.PI * 55 * (i - b0) / SR) * Math.min(1, (i - b0) / (0.2 * SR)));
+        for (int b = 0; b + 1 < beats.length && beats[b + 1] < len - 1; b++) {
+            double t = beats[b] + delay, half = (beats[b + 1] - beats[b]) / 2;
+            kick(x, t);
+            if (b % 2 == 1) burst(x, t, 0.4, 0.12, r);
+            for (int h = 0; h < 2; h++) burst(x, t + h * half, 0.06, 0.02, r);
+        }
+        return new float[][] {x, x.clone()};
+    }
+
+    /** Beat times (s) from first on for a tempo of bpm(beat). */
+    static double[] beats(java.util.function.DoubleUnaryOperator bpm, double first, int n) {
+        double[] t = new double[n];
+        t[0] = first;
+        for (int b = 1; b < n; b++) t[b] = t[b - 1] + 60 / bpm.applyAsDouble(b - 0.5);
+        return t;
+    }
+
+    /** Grid align only on a steady tempo: never across a tempo change, at most the first section. */
+    static void tempoChanges() {
+        // 10_ramp: 140 for 16 bars, ramp to 172 over 8, then 172; the import says 172 -> no grid at all
+        double[] ramp = beats(b -> b < 64 ? 140 : b < 96 ? 140 + 32 * (b - 64) / 32 : 172, 0.1, 260);
+        float[][] a = trackAt(ramp, 0.012, 85, 21);
+        double spb = 60 / 172.0;
+        GridAlign.Result g = GridAlign.analyse(GridAlign.kicks(a, SR), t -> t / spb, b -> b * spb, 0.1);
+        check("ramp at 172: skipped, not steady", Double.isNaN(g.shift()) && g.log().contains("not steady"), g.log());
+        // Tempo changes = Warp markers: the event's warp map is the tempo map itself (beat i at the file's beat i)
+        java.util.function.DoubleUnaryOperator mapBeat = t -> {
+            int i = 0;
+            while (i + 2 < ramp.length && ramp[i + 1] <= t) i++;
+            return i + (t - ramp[i]) / (ramp[i + 1] - ramp[i]);
+        };
+        java.util.function.DoubleUnaryOperator mapSec = b -> {
+            int i = (int) Math.max(0, Math.min(ramp.length - 2, Math.floor(b)));
+            return ramp[i] + (b - i) * (ramp[i + 1] - ramp[i]);
+        };
+        g = GridAlign.analyse(GridAlign.kicks(a, SR), mapBeat, mapSec, 0);
+        check("ramp with warp markers: skipped, tempo map", Double.isNaN(g.shift()) && g.log().startsWith("skipped, the event has a tempo map"), g.log());
+        // the same at 140 (the first section's tempo): aligned on the first section's kicks only
+        double spb1 = 60 / 140.0;
+        g = GridAlign.analyse(GridAlign.kicks(a, SR), t -> t / spb1, b -> b * spb1, 0.1);
+        check("ramp at 140: first section only, trimmed 12 ms", g.log().startsWith("first section only") && near(g.shift(), 0.012, 0.0001), g.log());
+        // a jump 170 -> 140 after 24 bars
+        double[] jump = beats(b -> b < 96 ? 170 : 140, 0.1, 260);
+        double spb2 = 60 / 170.0;
+        g = GridAlign.analyse(GridAlign.kicks(trackAt(jump, 0.007, 85, 22), SR), t -> t / spb2, b -> b * spb2, 0.1);
+        check("jump at 170: first section only, trimmed 7 ms", g.log().startsWith("first section only") && near(g.shift(), 0.007, 0.0001), g.log());
+        // live playing: 100 BPM wandering +-2 %
+        double[] drift = beats(b -> 100 * (1 + 0.02 * Math.sin(2 * Math.PI * b / 80)), 0.1, 200);
+        g = GridAlign.analyse(GridAlign.kicks(trackAt(drift, 0.007, 85, 23), SR), t -> t * 100 / 60, b -> b * 60 / 100, 0.1);
+        check("drifting tempo: skipped", Double.isNaN(g.shift()), g.log());
+        // steady: the whole read, no section note
+        double[] steady = beats(b -> 128, 0.1, 200);
+        double spb3 = 60 / 128.0;
+        g = GridAlign.analyse(GridAlign.kicks(trackAt(steady, 0.007, 85, 24), SR), t -> t / spb3, b -> b * spb3, 0.1);
+        check("steady: aligned, no section note", !g.log().startsWith("first section") && near(g.shift(), 0.007, 0.0001), g.log());
     }
 
     static Trim.Params abs(double db) {
@@ -333,7 +474,7 @@ public final class TrimSelfTest {
     }
 
     static File temp(String name, float[] x) throws Exception {
-        File d = java.nio.file.Files.createTempDirectory("stems").toFile();
+        File d = java.nio.file.Files.createTempDirectory("trimtest").toFile(); // not "stems...": that names a stems folder
         d.deleteOnExit();
         File f = new File(d, name);
         f.deleteOnExit();
@@ -348,7 +489,7 @@ public final class TrimSelfTest {
         for (String k : new String[] {"drums", "bass", "pad", "vocal"}) st.add(temp(k + ".wav", stem(k.equals("bass") ? len + 1 : len, k)));
         // each file on its own: the bug, every stem a different start
         java.util.Set<Integer> own = new java.util.HashSet<>();
-        for (File f : st) own.add(Trim.importStart(f, true, true, false, 80).samples());
+        for (File f : st) own.add(Trim.importStart(f, true, true, 80).samples());
         check("stems on their own disagree " + own, own.size() > 1, null);
         List<List<File>> g = Batch.groups(st);
         check("one stem group of 4", g.size() == 1 && g.get(0).size() == 4, g);
@@ -378,18 +519,63 @@ public final class TrimSelfTest {
         Batch.Settings set = new Batch.Settings(true, true, false, 80);
         Batch.prepare(mixed, set);
         for (File f : st) {
-            Trim.Gap r = Batch.start(f, set).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            Trim.Gap r = Batch.start(f, set).get(10, java.util.concurrent.TimeUnit.SECONDS).gap();
             check("prepared stem " + f.getName(), r.samples() == 1105 && r.kind().startsWith("stems group of 4"), r);
         }
         for (int i = 0; i < 6; i++) {
-            Trim.Gap r = Batch.start(songs.get(i), set).get(10, java.util.concurrent.TimeUnit.SECONDS);
-            Trim.Gap want = Trim.importStart(songs.get(i), true, true, false, 80);
+            Trim.Gap r = Batch.start(songs.get(i), set).get(10, java.util.concurrent.TimeUnit.SECONDS).gap();
+            Trim.Gap want = Trim.importStart(songs.get(i), true, true, 80);
             check("prepared song " + i, r.samples() == want.samples() && !r.kind().startsWith("stems"), r);
         }
         // one budget per burst of inserts, not per file
         long first = Batch.waitLeft();
         Thread.sleep(200);
         check("burst budget", first > 100 && first <= Batch.BUDGET_MS && Batch.waitLeft() == 0, first);
+    }
+
+    /** f inside dir (made), written from x. */
+    static File in(File dir, String name, float[] x) throws Exception {
+        dir.mkdirs();
+        File f = new File(dir, name);
+        writeWav(f, x);
+        return f;
+    }
+
+    /**
+     * A construction kit: a drum stem 2 ms late on the 120 BPM grid and parts that enter after silence (2 bars, 300 ms).
+     * Stems keep their silence, alone or together, and all move by the one grid shift of the drums; a lone file with
+     * the same 300 ms is trimmed as before.
+     */
+    static void kitStems() throws Exception {
+        File root = java.nio.file.Files.createTempDirectory("trimtest").toFile(), kit = new File(root, "Song 120 BPM/Stems");
+        int len = 30 * SR;
+        float[] drums = java.util.Arrays.copyOf(track(120, 0.002, 0, false, 30, 3)[0], len);
+        float[] pad = new float[len], late = new float[len];
+        for (int i = 4 * SR; i < len; i++) pad[i] = (float) (0.3 * Math.sin(2 * Math.PI * 330 * i / SR)); // enters at bar 3
+        for (int i = (int) (0.3 * SR); i < len; i++) late[i] = (float) (0.3 * Math.sin(2 * Math.PI * 220 * i / SR));
+        List<File> st = List.of(in(kit, "Drums.wav", drums), in(kit, "Pad.wav", pad), in(kit, "Lead.wav", late));
+        File lone = in(new File(root, "elsewhere"), "Lead.wav", late);
+        check("kit: stems found, lone file not", Batch.stem(st.get(1)) && !Batch.stem(lone), null);
+        check("kit: one group", Batch.groups(new ArrayList<>(st)).size() == 1, null);
+        Batch.Settings set = new Batch.Settings(true, true, true, 80);
+        Batch.prepare(st, set);
+        Batch.Start one = null;
+        for (File f : st) {
+            Batch.Start r = Batch.start(f, set).get(30, java.util.concurrent.TimeUnit.SECONDS);
+            check("kit: " + f.getName() + " keeps its silence", r.gap().samples() == 0 && r.gap().kind().contains("silence not trimmed"), r.gap());
+            check("kit: " + f.getName() + " shares the group's grid", r.group() != null && (one == null || r.group() == one.group()), null);
+            one = r;
+        }
+        double spb = 0.5;
+        GridAlign.Result g = GridAlign.analyse(one.kicks(), t -> t / spb, b -> b * spb, 0);
+        check("kit: group shift is the drums' 2 ms", near(g.shift(), 0.002, 0.0001), g.log());
+        // the pad dropped alone: still a stem, same shift from the drum stem next to it
+        Batch.Settings alone = new Batch.Settings(true, true, true, 81);
+        Batch.Start p = Batch.start(st.get(1), alone).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        GridAlign.Result gp = GridAlign.analyse(p.kicks(), t -> t / spb, b -> b * spb, 0);
+        check("kit: pad alone keeps 2 bars of silence, same shift", p.gap().samples() == 0 && gp.shift() == g.shift(), gp.log());
+        Trim.Gap lg = Batch.start(lone, alone).get(30, java.util.concurrent.TimeUnit.SECONDS).gap();
+        check("kit: a lone file is still trimmed", lg.samples() > 0.29 * SR && !lg.kind().startsWith("stems"), lg);
     }
 
     static void check(String what, boolean ok, Object r) {

@@ -18,6 +18,9 @@ public final class Options implements PreferenceProvider {
     private static volatile boolean useName = STORE.getBoolean("use_name", DEF.useName);
     private static volatile int min = clamp(STORE.getInt("min", (int) DEF.lo), 40, 150);
     private static volatile int max = clamp(STORE.getInt("max", (int) DEF.hi), 80, 300);
+    static final String[] TEMPO_CHANGES = {"Off", "Warp markers"};
+    /** Off until checked live: the map is still worked out and logged (MapHooks). */
+    private static volatile int tempoChanges = clamp(STORE.getInt("tempo_changes", 0), 0, 1);
 
     private static int clamp(double v, int lo, int hi) {
         return (int) Math.max(lo, Math.min(hi, Math.round(v)));
@@ -25,6 +28,11 @@ public final class Options implements PreferenceProvider {
 
     static boolean takeover() {
         return takeover;
+    }
+
+    /** 0 Off, 1 Warp markers. */
+    static int tempoChanges() {
+        return tempoChanges;
     }
 
     static Tempo.Params params() {
@@ -48,5 +56,7 @@ public final class Options implements PreferenceProvider {
                 .value(() -> (double) max, v -> { max = clamp(v, 80, 300); STORE.putInt("max", max); });
         p.checkbox("snap", "Snap to whole BPM").in(s).value(() -> snap, v -> { snap = v; STORE.putBoolean("snap", v); });
         p.checkbox("use_name", "Use tempo in file name").in(s).value(() -> useName, v -> { useName = v; STORE.putBoolean("use_name", v); });
+        p.choice("tempo_changes", "Tempo changes", TEMPO_CHANGES).in(s)
+                .value(() -> tempoChanges, v -> { tempoChanges = clamp(v, 0, 1); STORE.putInt("tempo_changes", tempoChanges); });
     }
 }

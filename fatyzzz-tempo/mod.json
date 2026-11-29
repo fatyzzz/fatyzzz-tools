@@ -4,7 +4,7 @@
     "id": "fatyzzz-tempo",
     "name": "Audio Editor: fatyzzz Tempo",
     "area": "Audio Editor",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "fatyzzz",
     "description": "Replaces Bitwig's tempo detection for audio files, so short loops get the right whole BPM instead of a value like 136.22. Uses the file's tempo tag or name when there is one, otherwise fatyzzz Transients' onsets.",
     "documentation": "readme"
@@ -40,6 +40,18 @@
     }
   ],
   "targets": {
+    "BRd.beI": {
+      "kind": "method",
+      "owner": "BRd",
+      "name": "beI",
+      "descriptor": "([Ljava/lang/Object;[Lcom/bitwig/flt/document/core/master/Awj;[I[Ljava/lang/Object;)V"
+    },
+    "djA.Gef": {
+      "kind": "method",
+      "owner": "djA",
+      "name": "Gef",
+      "descriptor": "(Ljava/util/List;Ljava/io/File;Ldjz;)V"
+    },
     "ffm.beI": {
       "kind": "method",
       "owner": "ffm",
@@ -70,6 +82,18 @@
       "name": "beI",
       "descriptor": "(Ljava/io/File;DD)Ljava/util/concurrent/CompletableFuture;"
     },
+    "poA.beI": {
+      "kind": "method",
+      "owner": "poA",
+      "name": "beI",
+      "descriptor": "(Lffm;Lj2X;DZ)LpoA;"
+    },
+    "poA.b_": {
+      "kind": "method",
+      "owner": "poA",
+      "name": "b_",
+      "descriptor": "(Lcom/bitwig/ramona/core/ytz;)V"
+    },
     "com.bitwig.flt.document.core.master.Mlq.beI-2": {
       "kind": "method",
       "owner": "com/bitwig/flt/document/core/master/Mlq",
@@ -81,9 +105,36 @@
       "owner": "anN",
       "name": "beI",
       "descriptor": "(Ljava/lang/String;DDD)D"
+    },
+    "com.bitwig.ramona.core.jyE.beI": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/jyE",
+      "name": "beI",
+      "descriptor": "(Ljava/lang/String;[Lcom/bitwig/ramona/core/dEy;)Z"
+    },
+    "com.bitwig.ramona.core.jyE.xgz": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/jyE",
+      "name": "xgz",
+      "descriptor": "()Z"
     }
   },
   "hooks": [
+    {
+      "id": "tempo-group-mix",
+      "target": "BRd.beI",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKESTATIC",
+        "target": "djA.Gef",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "mixGroup",
+        "descriptor": "(Ljava/util/List;Ljava/io/File;Ldjz;)V",
+        "args": []
+      }
+    },
     {
       "id": "tempo-event-prefetch",
       "target": "ffm.beI",
@@ -142,6 +193,45 @@
       }
     },
     {
+      "id": "tempo-event-late",
+      "target": "poA.beI",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "created",
+        "descriptor": "(LpoA;Lffm;)LpoA;",
+        "args": [
+          "arg0"
+        ]
+      }
+    },
+    {
+      "id": "tempo-event-copy",
+      "target": "poA.b_",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "copied",
+        "descriptor": "(LpoA;Lcom/bitwig/ramona/core/ytz;)V",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "tempo-event-late-file",
+      "target": "com.bitwig.flt.document.core.master.Mlq.beI-2",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "lateOnFile",
+        "descriptor": "(Lcom/bitwig/flt/document/core/master/Mlq;LdhQ;)V",
+        "args": [
+          "this",
+          "arg6"
+        ]
+      }
+    },
+    {
       "id": "tempo-name-pick",
       "target": "com.bitwig.flt.document.core.master.Mlq.beI-2",
       "transform": "REPLACE_INVOKE",
@@ -160,5 +250,9 @@
   "helper": {
     "jar": "helper.jar",
     "class": "io.github.fatyzzz.tempo.Hooks"
-  }
+  },
+  "opens": [
+    "com.bitwig.ramona.core.jyE.beI",
+    "com.bitwig.ramona.core.jyE.xgz"
+  ]
 }

@@ -4,7 +4,7 @@
     "id": "fatyzzz-slice",
     "name": "Audio Editor: fatyzzz Slice",
     "area": "Audio Editor",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "fatyzzz",
     "description": "Makes Slice stretch mode play without clicks or thumps by fading each slice join at a low-end zero crossing, and adds a per-slice Transient Envelope. Also adds Slice to Events with Fades.",
     "documentation": "readme"
@@ -67,6 +67,12 @@
       "owner": "poA",
       "name": "beI",
       "descriptor": "(Lffm;Lj2X;DZ)LpoA;"
+    },
+    "poA.b_": {
+      "kind": "method",
+      "owner": "poA",
+      "name": "b_",
+      "descriptor": "(Lcom/bitwig/ramona/core/ytz;)V"
     },
     "hql": {
       "kind": "class",
@@ -142,6 +148,19 @@
         "descriptor": "(LpoA;Lffm;)LpoA;",
         "args": [
           "arg0"
+        ]
+      }
+    },
+    {
+      "id": "slice-tail-on-copy",
+      "target": "poA.b_",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "copied",
+        "descriptor": "(LpoA;Lcom/bitwig/ramona/core/ytz;)V",
+        "args": [
+          "this",
+          "arg1"
         ]
       }
     }

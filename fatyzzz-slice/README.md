@@ -46,7 +46,8 @@ Sets the Slice tail of audio as it is imported or dragged in from the browser or
   - Short dry hits (hats, snares, percs, dry kicks): **None**.
 - **Beats+** is the tail of the **fatyzzz Beats+ Slice** mod, saved as Ping-pong with Large grain size. Without that mod enabled, those clips play as Ping-pong.
 - **Bitwig default** is Ping-pong for everything.
-- If the analysis takes longer than 200 ms, the pick is written when it's done as its own small undo step, "Slice Tail for New Audio", and only if you haven't changed the tail meanwhile. Files the decoder can't read keep Bitwig's default.
+- **Stems** are left out of Auto: files from a stem separation (Separate Stems, Demucs or Spleeter folders), or files of 30 s or more not named as loops that have a stem name (drums, vocals, bass, instrumental, stem...) and a same-length WAV/AIFF beside them, or of 60 s or more with one. They keep Bitwig's tail and play in Elastique Pro unless they came in RAW. A fixed Tail setting still applies to stems.
+- If the analysis takes longer than 200 ms, the pick is written when it's done as its own small undo step, "Slice Tail for New Audio", and only if you haven't changed the tail meanwhile. A dragged file gets the late pick on the dropped event; in big multi-file drops it is written before Bitwig places the events, inside the drop's undo step. Files the decoder can't read keep Bitwig's default.
 - Two or three log lines for one drop are normal: Bitwig can convert a dragged file more than once.
 
 ## Limits

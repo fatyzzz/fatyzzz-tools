@@ -4,7 +4,7 @@
     "id": "fatyzzz-trim",
     "name": "Audio Editor: fatyzzz Trim",
     "area": "Audio Editor",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "fatyzzz",
     "description": "Removes the MP3/AAC encoder gap from newly imported audio without touching the file, so the music starts on the event start. Optional Trim Silence at Start and End actions.",
     "documentation": "readme"
@@ -66,6 +66,12 @@
       "name": "beI",
       "descriptor": "(Lffm;Lj2X;DZ)LpoA;"
     },
+    "poA.b_": {
+      "kind": "method",
+      "owner": "poA",
+      "name": "b_",
+      "descriptor": "(Lcom/bitwig/ramona/core/ytz;)V"
+    },
     "com.bitwig.ramona.core.jyE.beI": {
       "kind": "method",
       "owner": "com/bitwig/ramona/core/jyE",
@@ -102,6 +108,19 @@
         "descriptor": "(LpoA;Lffm;)LpoA;",
         "args": [
           "arg0"
+        ]
+      }
+    },
+    {
+      "id": "gap-on-copy",
+      "target": "poA.b_",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "copied",
+        "descriptor": "(LpoA;Lcom/bitwig/ramona/core/ytz;)V",
+        "args": [
+          "this",
+          "arg1"
         ]
       }
     }

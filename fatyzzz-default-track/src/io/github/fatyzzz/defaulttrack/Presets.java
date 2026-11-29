@@ -62,6 +62,16 @@ final class Presets {
         return p == null || p.isEmpty() ? null : p;
     }
 
+    /**
+     * The preset for a track Bitwig made with its "new track of type" factory and is about to insert, or null to insert
+     * it as it is: only a still-empty audio or instrument track qualifies (a track that already has devices is someone
+     * else's, e.g. a device dragged into empty space).
+     */
+    static String presetForNewTrack(boolean enabled, boolean audio, boolean instrument, int devices,
+            String audioPreset, String instrumentPreset) {
+        return devices == 0 ? presetFor(enabled, audio, instrument, audioPreset, instrumentPreset) : null;
+    }
+
     /** A clip insert makes tracks for dropped files only if every inserted clip was made from a file just now. */
     static boolean allFromFiles(List<?> clips, Set<?> fromFiles) {
         if (clips == null || clips.isEmpty()) return false;

@@ -1,0 +1,225 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-trackpad",
+    "name": "Interface: fatyzzz Trackpad",
+    "area": "Interface",
+    "version": "0.1.0",
+    "author": "fatyzzz",
+    "description": "Trackpad scrolling over a knob, fader or number changes its value smoothly, with one undo step per gesture, automation touch and Shift for fine steps, without hijacking panel scrolls. Option + pinch zooms the editor vertically.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleMouseWheelEvent": {
+      "kind": "method",
+      "owner": "com/bitwig/mac_windowing_system/CocoaTopLevelWindowHandle",
+      "name": "handleMouseWheelEvent",
+      "descriptor": "(JIIZFFFFFFFFFZZ)V"
+    },
+    "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleMouseButtonPressedEvent": {
+      "kind": "method",
+      "owner": "com/bitwig/mac_windowing_system/CocoaTopLevelWindowHandle",
+      "name": "handleMouseButtonPressedEvent",
+      "descriptor": "(JIIIZFFFFFFFI)V"
+    },
+    "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleWindowDeactivatedEvent": {
+      "kind": "method",
+      "owner": "com/bitwig/mac_windowing_system/CocoaTopLevelWindowHandle",
+      "name": "handleWindowDeactivatedEvent",
+      "descriptor": "()V"
+    },
+    "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleWindowWillCloseEvent": {
+      "kind": "method",
+      "owner": "com/bitwig/mac_windowing_system/CocoaTopLevelWindowHandle",
+      "name": "handleWindowWillCloseEvent",
+      "descriptor": "()V"
+    },
+    "dPw": {
+      "kind": "class",
+      "class": "dPw"
+    },
+    "dwF.beI": {
+      "kind": "method",
+      "owner": "dwF",
+      "name": "beI",
+      "descriptor": "(DDLcom/bitwig/base/geom/mLC;Leqw;)Ldty;"
+    },
+    "dwF.Gef": {
+      "kind": "method",
+      "owner": "dwF",
+      "name": "Gef",
+      "descriptor": "(DDLcom/bitwig/base/geom/mLC;Leqw;)Ldty;"
+    },
+    "dty.beI": {
+      "kind": "method",
+      "owner": "dty",
+      "name": "beI",
+      "descriptor": "(LdLm;)V"
+    },
+    "dty.beI-2": {
+      "kind": "method",
+      "owner": "dty",
+      "name": "beI",
+      "descriptor": "(LdLl;)V"
+    },
+    "dPz.init": {
+      "kind": "method",
+      "owner": "dPz",
+      "name": "<init>",
+      "descriptor": "(LdPw;)V"
+    },
+    "dPz.ZRB": {
+      "kind": "method",
+      "owner": "dPz",
+      "name": "ZRB",
+      "descriptor": "()Lcom/bitwig/base/geom/mLC;"
+    }
+  },
+  "hooks": [
+    {
+      "id": "trackpad-raw-wheel",
+      "target": "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleMouseWheelEvent",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "rawWheel",
+        "descriptor": "(FFZ)V",
+        "args": [
+          "arg13",
+          "arg14",
+          "arg15"
+        ]
+      }
+    },
+    {
+      "id": "trackpad-mouse-down",
+      "target": "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleMouseButtonPressedEvent",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "mouseDown",
+        "descriptor": "()V",
+        "args": []
+      }
+    },
+    {
+      "id": "trackpad-window-deactivated",
+      "target": "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleWindowDeactivatedEvent",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "deactivated",
+        "descriptor": "()V",
+        "args": []
+      }
+    },
+    {
+      "id": "trackpad-window-close",
+      "target": "com.bitwig.mac_windowing_system.CocoaTopLevelWindowHandle.handleWindowWillCloseEvent",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "closing",
+        "descriptor": "()V",
+        "args": []
+      }
+    },
+    {
+      "id": "trackpad-value-wheel",
+      "target": "dPw",
+      "transform": "ADD_METHOD",
+      "method": {
+        "from_target": "dwF.beI"
+      },
+      "body": {
+        "template": "CALL_STATIC_ONLY"
+      },
+      "bridge": {
+        "method": "wheelHandler",
+        "descriptor": "(LdPw;Lcom/bitwig/base/geom/mLC;Leqw;)Ldty;",
+        "args": [
+          "this",
+          "arg5",
+          "arg6"
+        ]
+      }
+    },
+    {
+      "id": "trackpad-value-wheel-trusted",
+      "target": "dPw",
+      "transform": "ADD_METHOD",
+      "method": {
+        "from_target": "dwF.Gef"
+      },
+      "body": {
+        "template": "CALL_STATIC_ONLY"
+      },
+      "bridge": {
+        "method": "trustedWheelHandler",
+        "descriptor": "(LdPw;Lcom/bitwig/base/geom/mLC;Leqw;)Ldty;",
+        "args": [
+          "this",
+          "arg5",
+          "arg6"
+        ]
+      }
+    },
+    {
+      "id": "trackpad-pinch-mods",
+      "target": "dty.beI",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "pinchMods",
+        "descriptor": "(LdLm;)V",
+        "args": [
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "trackpad-option-pinch",
+      "target": "dty.beI",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "dty.beI-2",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "pinch",
+        "descriptor": "(Ldty;LdLl;)V",
+        "args": []
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.trackpad.Hooks"
+  },
+  "opens": [
+    "dPz.ZRB",
+    "dPz.init"
+  ]
+}

@@ -13,6 +13,8 @@ import bml.api.At;
 import bml.api.Bml;
 import bml.api.Hook;
 import bml.api.Return;
+import bml.api.This;
+import com.bitwig.ramona.core.ytz;
 import java.util.List;
 
 /**
@@ -116,5 +118,15 @@ public final class SliceHooks {
             LOG.log("Slice tail for new audio failed, Bitwig's default kept", t);
         }
         return a;
+    }
+
+    /** Bitwig copies an event (copy.b_(source)); a drag's drop copies the preview: NewTail's late pick follows the copy. */
+    @Hook(id = "slice-tail-on-copy", target = poA.class, method = "b_(Lcom/bitwig/ramona/core/ytz;)V", at = At.ENTRY)
+    public static void copied(@This poA copy, @Arg(0) ytz src) {
+        try {
+            NewTail.copied(copy, src);
+        } catch (Throwable t) {
+            LOG.log("Slice tail for new audio: tracking a copy failed", t);
+        }
     }
 }

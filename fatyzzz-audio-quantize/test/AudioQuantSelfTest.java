@@ -8,6 +8,7 @@ import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Timebase;
 import io.github.fatyzzz.audioquantize.core.GrooveCore;
 import io.github.fatyzzz.audioquantize.core.Material;
 import io.github.fatyzzz.audioquantize.core.SliceCore;
+import io.github.fatyzzz.audioquantize.core.Stems;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -312,7 +313,31 @@ public final class AudioQuantSelfTest {
         edges();
         slices();
         groove();
+        stems();
         System.out.println("AQ_OK");
+    }
+
+    /** Auto warp mode: stems go to Elastique Pro, loops keep the Material pick (the full set is in SliceSelfTest). */
+    static void stems() {
+        check(Stems.reason("/U/Library/Application Support/BML/mods/audio-analysis-runtime/runtime/cache/stems/k/htdemucs/S/drums.wav", -1, 0) != null, "separated drums");
+        check(Stems.reason("/U/Music/Song/Song - Bass.wav", 234, 3) != null, "exported bass stem");
+        check(Stems.reason("/V/Drum Loops/Drum Loop 09 - 100BPM.wav", 38.4, 12) == null, "16-bar drum loop");
+        check(Stems.reason("/V/breaks/break_1.wav", 38.4, 20) == null, "16-bar break with siblings");
+        // one predicate in two jars: the slice copy must match this one but for the package
+        for (String root : new String[] {"", "../"}) {
+            java.nio.file.Path a = java.nio.file.Path.of(root + "fatyzzz-audio-quantize/src/io/github/fatyzzz/audioquantize/core/Stems.java");
+            java.nio.file.Path b = java.nio.file.Path.of(root + "fatyzzz-slice/src/io/github/fatyzzz/slice/core/Stems.java");
+            if (!java.nio.file.Files.isRegularFile(a) || !java.nio.file.Files.isRegularFile(b)) continue;
+            try {
+                String sa = java.nio.file.Files.readString(a), sb = java.nio.file.Files.readString(b);
+                check(sa.substring(sa.indexOf(';')).equals(sb.substring(sb.indexOf(';'))), "Stems.java differs from slice's copy");
+                System.out.println("Stems.java same as slice's copy");
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+            return;
+        }
+        System.out.println("Stems.java copy check skipped (run from the repo root)");
     }
 
     /** M3: an event with fewer than two markers gets markers at its content start and end, as Bitwig's own code. */

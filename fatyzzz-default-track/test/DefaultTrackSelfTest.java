@@ -31,6 +31,12 @@ public final class DefaultTrackSelfTest {
         check(Presets.presetFor(true, true, false, "", "i") == null, "audio none");
         check(Presets.presetFor(true, false, true, "a", "") == null, "instrument none");
         check(Presets.presetFor(true, false, false, "a", "i") == null, "effect/other track type");
+        check("a".equals(Presets.presetForNewTrack(true, true, false, 0, "a", "i")), "empty-space/controller audio track");
+        check("i".equals(Presets.presetForNewTrack(true, false, true, 0, "a", "i")), "empty-space/controller instrument track");
+        check(Presets.presetForNewTrack(true, true, false, 1, "a", "i") == null, "track that already has a device");
+        check(Presets.presetForNewTrack(true, false, false, 0, "a", "i") == null, "effect track");
+        check(Presets.presetForNewTrack(false, true, false, 0, "a", "i") == null, "disabled");
+        check(Presets.presetForNewTrack(true, true, false, 0, "", "i") == null, "audio none");
         Object a = new Object(), b = new Object(), c = new Object(), d = new Object();
         java.util.Set<Object> files = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         files.add(a);

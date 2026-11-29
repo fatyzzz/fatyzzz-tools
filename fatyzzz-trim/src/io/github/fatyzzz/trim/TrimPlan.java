@@ -16,6 +16,21 @@ final class TrimPlan {
      */
     record Ev(double edge, double target, double gapSec, boolean fade) {}
 
+    /**
+     * Which events a late check result goes to (GapHooks.late): an event and its copies made while the check ran. The
+     * placed ones when any is placed (the unplaced source of a placed copy is never placed itself), else all of them
+     * (not placed yet, or a drag in the air). So each final event gets it once.
+     */
+    static <T> List<T> lateTargets(List<T> events, java.util.function.Predicate<T> placed) {
+        List<T> p = events.stream().filter(placed).toList();
+        return p.isEmpty() ? events : p;
+    }
+
+    /** A planned content offset change (NaN: none) changes the event: only then does a late result open an undo step. */
+    static boolean changes(double from, double to) {
+        return !Double.isNaN(to) && to != from;
+    }
+
     /** Edges closer than this count as the same (stems imported together), in beats. */
     static final double SAME_EDGE = 1e-6;
 
