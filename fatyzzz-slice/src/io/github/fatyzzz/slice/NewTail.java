@@ -33,7 +33,7 @@ import java.util.concurrent.TimeoutException;
  *
  * <p>Auto waits up to WAIT_MS for the decode and the classification, both on SliceAudio's background thread (the UI
  * thread only reads the result). If it takes longer, the pick is written when it's done, on the
- * UI thread, in its own small undo step, and only if the event still exists and its tail is still what it was at
+ * UI thread, in the import's undo step while that is still the latest one (ImportStep), else in its own small step, and only if the event still exists and its tail is still what it was at
  * import (the user didn't choose one meanwhile).
  *
  * <p>The file is taken from the factory's ffm argument: the event's sample ref (file_item_references#0) only
@@ -88,6 +88,7 @@ final class NewTail {
         } catch (TimeoutException e) {
             List<poA> targets = new ArrayList<>(List.of(a));
             PENDING.put(a, targets);
+            ImportStep.watch(a);
             job.whenComplete((v, x) -> drf.EO().asyncExec(() -> late(targets, stock, v == null ? Tail.UNKNOWN : v, f)));
             return;
         }
@@ -105,6 +106,7 @@ final class NewTail {
         if (targets == null || targets.contains(copy)) return;
         targets.add(copy);
         PENDING.put(copy, targets);
+        ImportStep.watch(copy);
     }
 
     /** UI thread, after the decode and classification finished late: the event and its copies that still exist. */
@@ -112,11 +114,11 @@ final class NewTail {
         for (poA a : targets) PENDING.remove(a);
         for (poA a : targets) {
             Nr3 c = a.p1J();
-            if (c != null) late(c, stock, k, f);
+            if (c != null) late(a, c, stock, k, f);
         }
     }
 
-    private static void late(Nr3 c, kOT stock, int k, File f) {
+    private static void late(poA a, Nr3 c, kOT stock, int k, File f) {
         try {
             log(k, c, f);
             if (k < 0 || (k != Tail.BEATS_PLUS && KOT[k] == stock) || c.xDy() != stock) return; // chosen by hand
@@ -124,6 +126,7 @@ final class NewTail {
                 set(c, k); // as at creation: part of the insert's (or, through the copy, the drop's) undo step
                 return;
             }
+            if (ImportStep.append(a, () -> set(c, k))) return; // the import's undo step, while it is the latest
             if (c.BBg(bMt.class) instanceof bMt doc) doc.FCy();
             if (!c.beI("Slice Tail for New Audio", new dEy[0])) return;
             try {

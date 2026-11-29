@@ -4,7 +4,7 @@
     "id": "fatyzzz-slice",
     "name": "Audio Editor: fatyzzz Slice",
     "area": "Audio Editor",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "fatyzzz",
     "description": "Makes Slice stretch mode play without clicks or thumps by fading each slice join at a low-end zero crossing, and adds a per-slice Transient Envelope. Also adds Slice to Events with Fades.",
     "documentation": "readme"

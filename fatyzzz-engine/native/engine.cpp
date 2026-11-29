@@ -38,6 +38,16 @@ static void elog(const char *fmt, ...) {
     fclose(f);
 }
 
+// Engine map (writer, fetch, the 21 field offsets): shipped map, else the cached runtime map, else built at load
+// (maps/runtime_map.h). Compiled into this file so the arm64 slice builds from engine.cpp alone (build.sh);
+// the prebuilt x86_64 slice has its own map-checked resolver.
+#if defined(__aarch64__) && !defined(FATYZZZ_HARNESS)
+#define FATYZZZ_ENGINE_MAP 1
+#include <dlfcn.h>
+#include "maps/native_maps.cpp"
+#include "maps/runtime_map.cpp"
+#endif
+
 // ---------------------------------------------------------------- resolver
 
 struct Range {
@@ -149,27 +159,50 @@ static bool resolve() {
     elog("signature: entries5=%d ret0=%d b1=%d render3=%d shared4=%d -> %s", ok_n, ok0, ok1, ok3, ok4,
          pass ? "PASS" : "FAIL");
     if (pass) g_vt = vs;
-    static const uint8_t WSIG[16] = {0x00, 0x10, 0x40, 0xfd, 0x01, 0x10, 0x6e, 0x1e,
-                                     0x00, 0x20, 0x61, 0x1e, 0x01, 0x05, 0x00, 0x54};
-    uintptr_t w = 0x101b12ca4 + img.slide;
-    bool okw = pass && w >= img.text.lo && w + 16 <= img.text.hi && memcmp((const void *)w, WSIG, 16) == 0;
-    if (okw) g_writer = (WriterFn)w;
-#if FATYZZZ_STAGE >= 6
-    // sample fetch (6.1.7 at 0x101b1cc68): accepted only if the render calls it (bl from vtable slot 3)
-    uintptr_t fa = 0x101b1cc68 + img.slide;
-    int bls = 0;
-    for (int i = 0; okw && i < 4096; i++) {
-        uint32_t in = insn(vs[3] + 4 * i);
-        if ((in & 0xfc000000) != 0x94000000) continue;
-        int64_t off = (int64_t)((int32_t)(in << 6) >> 6) * 4;
-        if (vs[3] + 4 * i + off == fa) bls++;
-    }
-    if (bls >= 3) g_fetch = (FetchFn)fa;
-    elog("fetch signature %s (%d calls from render)", g_fetch ? "PASS" : "FAIL", bls);
-#endif
-    elog("writer signature %s at %#lx", okw ? "PASS" : "FAIL", w);
     return pass;
 }
+
+#ifdef FATYZZZ_ENGINE_MAP
+// Sets g_writer/g_fetch from the engine map whose vtable is the one resolve() checked and whose field offsets are
+// the ones this file is compiled for (enum below, beats.h's 0x10/0x18/0x40088). One log line either way.
+static bool load_engine_map() {
+    const nm::Offsets expect = {
+        {"worker.sample_rate", 0x10},        {"worker.source_cache", 0x18},        {"worker.state", 0x80000},
+        {"worker.state.clock", 0x803f0},     {"worker.state.pos_a", 0x803f8},      {"worker.state.pos_c", 0x80400},
+        {"worker.state.pos_b", 0x80408},     {"worker.state.loop_start", 0x80410}, {"worker.state.end_a", 0x80418},
+        {"worker.state.fast_a", 0x80420},    {"worker.state.fast_b", 0x80421},     {"worker.state.gate", 0x80422},
+        {"worker.state.gain_a", 0x80424},    {"worker.state.gain_b", 0x80428},     {"worker.state.next", 0x80430},
+        {"worker.state.start", 0x80438},     {"worker.state.tail", 0x80440},       {"worker.state.b_on", 0x80444},
+        {"worker.state.tail_on", 0x80445},   {"worker.state.c_on", 0x80446},       {"source.slice_mode", 0x40088},
+    };
+    Dl_info di{};
+    dladdr((void *)&load_engine_map, &di);
+    std::string lib = di.dli_fname ? di.dli_fname : "", maps;
+    const char *env = getenv("FATYZZZ_ENGINE_MAPS");
+    if (env && *env) maps = env;
+    else if (lib.find('/') != std::string::npos) maps = lib.substr(0, lib.find_last_of('/')) + "/maps";
+    const char *home = getenv("HOME");
+    std::string cache = home ? std::string(home) + "/Library/Application Support/fatyzzz-engine/maps" : "";
+    nm::Engine e = nm::Engine::live();
+    nm::Selected s;
+    std::vector<std::string> log;
+    nm::EngineId id{e.ok() ? nm::bitwig_version_near(e.image().path()) : "", ""};
+    bool ok = nm::select_engine_map(e, maps, cache, expect, id, &s, &log) &&
+              s.res.slot("Slice2TimeStrechWorker", 3) == (uint64_t)g_vt[3] &&
+              s.res.slot("Slice2TimeStrechWorker", 2) == (uint64_t)g_vt[2];
+    if (ok) {
+        g_writer = (WriterFn)s.res.function("writer");
+        g_fetch = (FetchFn)s.res.function("fetch");
+        elog("engine map %s: %s (%s) in %.1f ms", s.key.c_str(), s.source.c_str(), s.file.c_str(), s.total_ms);
+    } else {
+        std::string why = log.empty() ? "vtable differs from the checked one" : log.back();
+        for (size_t i = log.size(); i-- > 0;)  // the last problem line explains it best
+            if (log[i].compare(0, 4, "  - ") == 0) { why = log[i].substr(4); break; }
+        elog("engine map: none for this build (%s), stock Slice", why.c_str());
+    }
+    return ok;
+}
+#endif
 
 // ---------------------------------------------------------------- stage 3/4: render + reset hooks
 
@@ -568,6 +601,10 @@ __attribute__((constructor)) static void fatyzzz_engine_init() {
     elog("loaded: images=%u stage=%d", _dyld_image_count(), FATYZZZ_STAGE);
     status("stock: not hooked");
     if (!resolve()) return;  // FAIL: do nothing further
+#if defined(FATYZZZ_ENGINE_MAP) && FATYZZZ_STAGE >= 6
+    // Beats+ writes through the map's writer/fetch and fields; without a map the render stays unhooked
+    if (!load_engine_map()) { status("stock: no engine map"); return; }
+#endif
     if (FATYZZZ_STAGE >= 3) install_hook();
 }
 #endif

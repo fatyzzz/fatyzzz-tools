@@ -122,11 +122,12 @@ public final class GapHooks {
         if (c.Anf()) return name + ": skipped, reversed"; // the gap is at the other end
         CompletableFuture<Batch.Start> job = Batch.start(f, settings());
         try {
-            return move(a, f, job.get(Batch.waitLeft(), TimeUnit.MILLISECONDS));
+            return move(a, f, job.get(Batch.waitLeft(), TimeUnit.MILLISECONDS), a);
         } catch (TimeoutException e) {
             Pending p = new Pending(f, job);
             p.targets.add(a);
             PENDING.put(a, p);
+            ImportStep.watch(a);
             job.whenComplete((g, x) -> drf.EO().asyncExec(() -> late(p, g, x)));
             return null;
         } catch (ExecutionException e) {
@@ -176,8 +177,8 @@ public final class GapHooks {
                 try {
                     Batch.Start st = p.job.get(COPY_WAIT_MS, TimeUnit.MILLISECONDS);
                     done(p);
-                    if (s.waj() == null) move(s, p.file, st); // never placed itself: no log line of its own
-                    MOD.log("import: " + move(copy, p.file, st) + ", after the check, before the event was placed");
+                    if (s.waj() == null) move(s, p.file, st, p.targets.get(0)); // never placed itself: no log line of its own
+                    MOD.log("import: " + move(copy, p.file, st, p.targets.get(0)) + ", after the check, before the event was placed");
                     return;
                 } catch (TimeoutException e) {
                     // still running: track the copy below
@@ -187,6 +188,7 @@ public final class GapHooks {
             }
             p.targets.add(copy);
             PENDING.put(copy, p); // a copy of the copy too
+            ImportStep.watch(copy);
         } catch (Throwable t) {
             MOD.log("import: tracking a copy failed", t);
         }
@@ -211,8 +213,8 @@ public final class GapHooks {
             return;
         }
         for (poA a : TrimPlan.lateTargets(p.targets, e -> e.waj() != null)) {
-            if (a.waj() != null) late(a, p.file, st);
-            else unplaced(a, p.file, st);
+            if (a.waj() != null) late(a, p.file, st, p.targets.get(0));
+            else unplaced(a, p.file, st, p.targets.get(0));
         }
     }
 
@@ -221,26 +223,36 @@ public final class GapHooks {
      * Changed directly, as at creation; a dead preview or deleted event is never seen again (an undone delete brings
      * it back with the change, which is what the import wanted).
      */
-    private static void unplaced(poA a, File f, Batch.Start st) {
+    private static void unplaced(poA a, File f, Batch.Start st, poA origin) {
         try {
-            MOD.log("import: " + move(a, f, st) + ", after the check, before the event was placed");
+            MOD.log("import: " + move(a, f, st, origin) + ", after the check, before the event was placed");
         } catch (Throwable t) {
             MOD.log("import: late start change failed for " + f + ", event left as it is", t);
         }
     }
 
-    /** One live event: an undo step only when the plan changes it (content still at the file start, so never twice). */
-    private static void late(poA a, File f, Batch.Start st) {
+    /**
+     * One live event, only when the plan changes it (content still at the file start, so never twice): in the import's
+     * undo step while that is the latest one (ImportStep), else in a step of its own.
+     */
+    private static void late(poA a, File f, Batch.Start st, poA origin) {
         try {
             Plan p = plan(a, f, st);
             if (!p.changes()) { // nothing to move: no undo step
+                remember(origin, a, f, st, p);
                 MOD.log("import: " + p.log() + ", after the import");
                 return;
             }
+            if (ImportStep.append(a, () -> {
+                p.apply(a);
+                remember(origin, a, f, st, p);
+                MOD.log("import: " + p.log() + ", after the import, in its undo step");
+            })) return;
             if (a.BBg(bMt.class) instanceof bMt doc) doc.FCy();
             if (!a.beI("Remove Codec Gap", new dEy[0])) return;
             try {
                 p.apply(a);
+                remember(origin, a, f, st, p);
                 MOD.log("import: " + p.log() + ", after the import");
             } finally {
                 a.xgz();
@@ -250,18 +262,64 @@ public final class GapHooks {
         }
     }
 
-    /** plan + apply in one go (creation, unplaced events). */
-    private static String move(poA a, File f, Batch.Start st) {
+    /** plan + apply in one go (creation, unplaced events); origin: the event the import made (a, or a's source). */
+    private static String move(poA a, File f, Batch.Start st, poA origin) {
         Plan p = plan(a, f, st);
         p.apply(a);
+        remember(origin, a, f, st, p);
         return p.log();
+    }
+
+    /** An event the import's grid step ran on: where it was before that step (base, s) and where it is now (left, s). */
+    private record Aligned(File file, Batch.Start st, double base, double left) {}
+
+    private static final TrimPlan.Rerun<poA, Aligned> ALIGNED = new TrimPlan.Rerun<>();
+
+    private static void remember(poA origin, poA a, File f, Batch.Start st, Plan p) {
+        Nr3 c = a.p1J();
+        if (!Double.isNaN(p.base()) && c != null) ALIGNED.remember(origin, new Aligned(f, st, p.base(), c.bcT().beI(a.qJX())));
+    }
+
+    /**
+     * fatyzzz-tempo gave an event a new tempo after the import made it (Tempo changes: the first section's tempo when its
+     * map is ready; called by reflection from its MapHooks.write, after the new warp, content start and length, on the
+     * UI thread inside its undo step or the import's). The grid step again at that tempo, from where it started at the
+     * import, in the same undo step; once per event, and only for events whose import ran the grid step here.
+     */
+    public static void retempo(Object event, Object origin) {
+        try { // called from another mod: never throw
+            if (!(event instanceof poA a)) return;
+            Aligned r = ALIGNED.claim(a, origin instanceof poA o ? o : a);
+            if (r != null) MOD.log("import: " + r.file().getPath() + ": tempo changed after the import, grid align again: " + realign(a, r));
+        } catch (Throwable t) {
+            MOD.log("import: grid align after a tempo change failed, event left as it is", t);
+        }
+    }
+
+    private static String realign(poA a, Aligned r) {
+        Nr3 c = a.p1J();
+        if (c == null || c.Anf() || a.ZRB()) return "skipped, no content, reversed or raw";
+        MZX w = c.bcT();
+        double now = w.beI(a.qJX());
+        GridAlign.Result g = GridAlign.analyse(r.st().kicks(), w::Gef, w::beI, r.base());
+        double to = TrimPlan.retempo(now, r.left(), r.base(), g.shift());
+        if (Double.isNaN(to)) return Math.abs(now - r.left()) > TrimPlan.MOVED_S
+                ? "left as it is, its content start moved since the import" : "nothing to change; " + g.log();
+        a.CKj(w.Gef(to));
+        return String.format(java.util.Locale.ROOT, "content start %.2f ms after the import's gap/silence start, was %.2f ms; %s",
+                (to - r.base()) * 1000, (now - r.base()) * 1000, g.log());
     }
 
     /**
      * What a check does to an event: its new content offset (raw: seconds, stretched: beats; NaN: stays) and the log.
      * Planned before anything changes, so the late path knows whether it needs an undo step at all.
      */
-    record Plan(boolean raw, double from, double to, String log) {
+    record Plan(boolean raw, double from, double to, String log, double base) {
+        /** base: content start (s) before the grid step, NaN when there was none (or stems): a tempo re-run needs it. */
+        Plan(boolean raw, double from, double to, String log) {
+            this(raw, from, to, log, Double.NaN);
+        }
+
         boolean changes() {
             return TrimPlan.changes(from, to);
         }
@@ -308,7 +366,8 @@ public final class GapHooks {
         if (raw) return new Plan(raw, from, to, r + "; grid align: skipped, raw event: no tempo of its own"); // RAW plays in project time
         double[] b = {to};
         String g = grid(w, st, b);
-        return new Plan(raw, from, b[0], r + "; grid align: " + g);
+        // shortcut: stems keep the import's shared shift on a later tempo change, re-run them as a group if it matters
+        return new Plan(raw, from, b[0], r + "; grid align: " + g, st.group() == null ? w.beI(to) : Double.NaN);
     }
 
     /**

@@ -31,6 +31,47 @@ final class TrimPlan {
         return !Double.isNaN(to) && to != from;
     }
 
+    /** A content start further than this (s) from where the import left it was moved since: a tempo re-run leaves it. */
+    static final double MOVED_S = 0.001;
+
+    /**
+     * The grid step again after fatyzzz-tempo changed the event's tempo past the import (GapHooks.retempo): where the
+     * content start goes (s), NaN: stays. now: its content start, left: where the import left it, base: where it was
+     * before the import's grid step (after gap and silence), shift: the grid step at the new tempo from base (NaN: none,
+     * so the import's grid shift, made at the wrong tempo, goes back out).
+     */
+    static double retempo(double now, double left, double base, double shift) {
+        if (!(Math.abs(now - left) <= MOVED_S)) return Double.NaN;
+        double to = Double.isNaN(shift) ? base : base + shift;
+        return Math.abs(to - now) < 1e-7 ? Double.NaN : to;
+    }
+
+    /**
+     * Events the import's grid step ran on (keyed by the event the import made; its copies share it), for one re-run
+     * after a later tempo change: claim gives it once per event, never for events not remembered (old/project events).
+     */
+    static final class Rerun<E, V> {
+        private record Entry<E, V>(E origin, V v, List<E> done) {}
+
+        private final java.util.ArrayDeque<Entry<E, V>> entries = new java.util.ArrayDeque<>();
+
+        synchronized void remember(E origin, V v) {
+            entries.removeIf(e -> e.origin() == origin);
+            entries.addLast(new Entry<>(origin, v, new ArrayList<>()));
+            if (entries.size() > 64) entries.removeFirst(); // only the last imports: a tempo map comes seconds after
+        }
+
+        synchronized V claim(E event, E origin) {
+            for (Entry<E, V> e : entries) {
+                if (e.origin() != origin && e.origin() != event) continue;
+                for (E d : e.done()) if (d == event) return null;
+                e.done().add(event);
+                return e.v();
+            }
+            return null;
+        }
+    }
+
     /** Edges closer than this count as the same (stems imported together), in beats. */
     static final double SAME_EDGE = 1e-6;
 

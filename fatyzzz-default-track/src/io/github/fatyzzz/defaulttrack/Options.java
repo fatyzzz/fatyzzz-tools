@@ -15,6 +15,8 @@ public final class Options implements PreferenceProvider {
     static volatile boolean enabled = STORE.getBoolean("enabled", true);
     static volatile String audioPreset = STORE.get("audio_preset", "");
     static volatile String instrumentPreset = STORE.get("instrument_preset", "");
+    /** 0: color of the group or track above (default), 1: the preset's color. */
+    static volatile int trackColor = Math.floorMod(STORE.getInt("track_color", 0), 2);
 
     @Override
     public void declare(Preferences p) {
@@ -31,5 +33,7 @@ public final class Options implements PreferenceProvider {
         p.dropdown("instrument_preset", "Instrument track preset", labels).in(s)
                 .value(() -> Presets.indexOf(presets, instrumentPreset),
                         i -> { instrumentPreset = Presets.at(presets, i); STORE.put("instrument_preset", instrumentPreset); });
+        p.dropdown("track_color", "Track color", "Group or track above", "From preset").in(s)
+                .value(() -> trackColor, v -> { trackColor = v; STORE.putInt("track_color", v); });
     }
 }

@@ -21,9 +21,15 @@ For each audio file whose tempo Bitwig wants to analyse, in this order:
 
 **Long files.** Files over 40 s are analysed from three loud 12 s excerpts instead of the whole file, so a 4-minute MP3 is decided in about 150 ms.
 
-**Late result.** When the analysis isn't ready within the import's 300 ms, the event keeps Bitwig's tempo for the moment and gets this mod's tempo when it's done, in the import's own undo step where possible. An event whose tempo or stretch you changed meanwhile, or that you deleted, is left alone.
+**Late result.** When the analysis isn't ready within the import's 300 ms, the event keeps Bitwig's tempo for the moment and gets this mod's tempo when it's done, added to the import's undo step while that is still the latest one, else in one small *Detect Event Tempo* step. When the file's tempo map is still running, the tempo waits for it and is written only once. An event whose tempo or stretch you changed meanwhile, or that you deleted, is left alone.
 
-**Tempo changes.** Files of 30 s or more also get a tempo map in the background: steady sections, jumps and ramps between them, or `variable` for live playing that wanders. It is always logged, for example `tempo map: song.wav: 140.00 (0:00–1:42) → ramp → 172.00 (1:58–3:30)`. With *Tempo changes: Warp markers* a file with several sections gets warp markers on its new events, so every beat lands on the beat grid. The markers are written once, in the import's undo step when the map is ready in time, otherwise in one *Detect Tempo Map* step.
+**Tempo changes.** Files of 30 s or more also get a tempo map in the background: steady sections, jumps and ramps between them, or `variable` for live playing that wanders. It is always logged, for example `tempo map: song.wav: 140.00 (0:00–1:42) → ramp → 172.00 (1:58–3:30)`. With *Tempo changes: Off* (default) a file with several sections gets one tempo on its new events: the first section's, so the track's start lines up with the project grid. The first section must last at least 20 s and 16 beats. A tempo from an ACID tag or the file name stays when it is within 3 % of the first section.
+
+With *Tempo changes: Warp markers* a file with several sections gets warp markers on its new events, so every beat lands on the beat grid.
+
+Either way the change is written once, in the import's undo step, also when the map is ready only after the import; only when you did something else meanwhile, or undid the import, does it get its own step (*Detect Event Tempo* or *Detect Tempo Map*). fatyzzz Trim's Align to kick grid follows the new tempo.
+
+**Map cache.** A map takes about 2.5 s for a song, so maps are kept on disk and are ready right away the next time the file comes in, also after a restart: `~/Library/Caches/fatyzzz-tempo/maps` (Windows `%LOCALAPPDATA%\fatyzzz-tempo\maps`, Linux `$XDG_CACHE_HOME/fatyzzz-tempo/maps` or `~/.cache/fatyzzz-tempo/maps`). The oldest go past 2000 maps. Delete the folder to clear it.
 
 If nothing is confident (pads, too few onsets, a decoding error), Bitwig's own result is used. When this mod gives a tempo, Bitwig's own file-name check that runs afterwards keeps it.
 
@@ -41,11 +47,11 @@ Settings > Mods > fatyzzz Tempo:
 | Tempo range from / to (BPM) | 70 / 180 | Estimates are folded into this range by halving or doubling. |
 | Snap to whole BPM | on | Round to a whole BPM within 0.3 BPM. |
 | Use tempo in file name | on | Step 2 above. |
-| Tempo changes | Off | *Warp markers*: events of files with tempo sections get warp markers (see Tempo changes). The map is logged either way. |
+| Tempo changes | Off | Off: events of files with tempo sections get the first section's tempo. *Warp markers*: they get warp markers (see Tempo changes). The map is logged either way. |
 
 ## Limits
 
-- The import's tempo is one constant tempo: where Bitwig's guess had a beat grid with tempo changes, this mod's tempo replaces it when confident. Files with tempo sections get warp markers only with *Tempo changes: Warp markers*.
+- The import's tempo is one constant tempo: where Bitwig's guess had a beat grid with tempo changes, this mod's tempo replaces it when confident. Files with tempo sections get the first section's tempo, or warp markers with *Tempo changes: Warp markers*.
 - No tempo map for files under 30 s, no tempo changes inside a section, no time-signature changes, and the project tempo is not changed.
 
 ## Requires

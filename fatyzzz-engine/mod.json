@@ -3,7 +3,7 @@
   "mod": {
     "id": "fatyzzz-engine",
     "name": "Audio Editor: fatyzzz Beats+ Slice",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "fatyzzz",
     "description": "Experimental. Adds Beats+ to the Tail menu of Slice-mode audio events: slowed-down slices keep the kick body and fill the gaps Beats-style, and projects still open without the mod as Ping-pong. Native engine part for macOS, Windows x64 and Linux x64.",
     "documentation": "readme"

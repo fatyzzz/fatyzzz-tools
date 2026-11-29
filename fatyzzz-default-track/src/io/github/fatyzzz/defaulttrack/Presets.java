@@ -72,6 +72,20 @@ final class Presets {
         return devices == 0 ? presetFor(enabled, audio, instrument, audioPreset, instrumentPreset) : null;
     }
 
+    /**
+     * The color a new preset track gets, or null to keep the preset's own. Group or track above (fromPreset false): the
+     * group it lands in; outside groups the track directly above it (null when there is none, at the top).
+     */
+    static <C> C trackColor(boolean fromPreset, boolean inGroup, C groupColor, C aboveColor) {
+        if (fromPreset) return null;
+        return inGroup ? groupColor : aboveColor;
+    }
+
+    /** Option (Alt) held while adding a track from the UI: Bitwig's plain empty track. Controller scripts can't hold keys. */
+    static boolean bypass(boolean altHeld, boolean fromController) {
+        return altHeld && !fromController;
+    }
+
     /** A clip insert makes tracks for dropped files only if every inserted clip was made from a file just now. */
     static boolean allFromFiles(List<?> clips, Set<?> fromFiles) {
         if (clips == null || clips.isEmpty()) return false;

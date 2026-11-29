@@ -49,6 +49,37 @@ public final class TempoMap {
             return sections.isEmpty() ? -1 : sections.get(0).bpm();
         }
 
+        /**
+         * The one tempo an event gets with Tempo changes Off (README "Tempo changes"), so the track's start lines up with
+         * the project grid. For CHANGES: the first section at least FIRST_MIN_S and FIRST_MIN_BEATS long (a beatless intro
+         * before it doesn't count; a shorter one gives way to the next), a whole BPM when within SNAP_TOL and snapping. The
+         * author's tempo (ACID tag, file name: usually the main section's) stays when within AUTHOR_TOL of it. Else, and
+         * for any other kind, the import's tempo (imported, -1 if none) stands.
+         */
+        public double eventTempo(double imported, boolean author, boolean snap) {
+            if (kind != Kind.CHANGES) return imported;
+            for (Section s : sections) {
+                double len = s.to() - s.from();
+                if (len < FIRST_MIN_S || len * s.bpm() / 60 < FIRST_MIN_BEATS) continue;
+                if (author && imported > 0 && Math.abs(imported / s.bpm() - 1) <= AUTHOR_TOL) return imported;
+                double whole = Math.rint(s.bpm());
+                return snap && Math.abs(s.bpm() - whole) <= SNAP_TOL ? whole : s.bpm();
+            }
+            return imported;
+        }
+
+        /** Text for the disk cache (MapHooks): one field per line, doubles as Double.toString (exact round trip); parse reads it. */
+        public String toText() {
+            StringBuilder b = new StringBuilder("kind ").append(kind).append("\nrange ").append(lo).append(' ').append(hi).append('\n');
+            for (Section s : sections) b.append("section ").append(s.bpm()).append(' ').append(s.from()).append(' ').append(s.to()).append(' ').append(s.first()).append('\n');
+            for (String j : joins) b.append("join ").append(j).append('\n');
+            if (markers != null) {
+                b.append("markers\n");
+                for (double[] x : markers) b.append("marker ").append(x[0]).append(' ').append(x[1]).append('\n');
+            }
+            return b.toString();
+        }
+
         /** "tempo map: 140.00 (0:00–1:42) → ramp → 172.00 (1:58–3:30)", "variable tempo 99–103", ... */
         public String log() {
             switch (kind) {
@@ -65,6 +96,39 @@ public final class TempoMap {
             return b.toString();
         }
     }
+
+    /** Result.toText back; IllegalArgumentException when it isn't one. */
+    public static Result parse(String text) {
+        Kind kind = null;
+        double lo = Double.NaN, hi = Double.NaN;
+        List<Section> sections = new ArrayList<>();
+        List<String> joins = new ArrayList<>();
+        List<double[]> marks = null;
+        try {
+            for (String line : text.split("\n")) {
+                String[] w = line.trim().split(" ");
+                switch (w[0]) {
+                    case "kind" -> kind = Kind.valueOf(w[1]);
+                    case "range" -> { lo = Double.parseDouble(w[1]); hi = Double.parseDouble(w[2]); }
+                    case "section" -> sections.add(new Section(Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3]), Double.parseDouble(w[4])));
+                    case "join" -> joins.add(w[1]);
+                    case "markers" -> marks = new ArrayList<>();
+                    case "marker" -> marks.add(new double[] {Double.parseDouble(w[1]), Double.parseDouble(w[2])});
+                    case "" -> { }
+                    default -> throw new IllegalArgumentException("unknown line " + line);
+                }
+            }
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("not a tempo map: " + e, e);
+        }
+        if (kind == null || Double.isNaN(hi) || joins.size() != Math.max(0, sections.size() - 1)) throw new IllegalArgumentException("incomplete tempo map");
+        return new Result(kind, List.copyOf(sections), List.copyOf(joins), lo, hi, marks == null ? null : marks.toArray(new double[0][]));
+    }
+
+    /** eventTempo: the shortest first section it takes; the author's tempo within this of it stays; the whole-BPM snap. */
+    public static final double FIRST_MIN_S = 20, FIRST_MIN_BEATS = 16, AUTHOR_TOL = 0.03;
+    /** 0.02 BPM is 13 ms over a 110 s section at 172: still on the grid by ear, unlike the import's 0.3 snap. */
+    static final double SNAP_TOL = 0.02;
 
     /** Shorter files aren't mapped: two sections of 8 bars need more than this, and loops are one tempo. */
     public static final double MIN_FILE_S = 30;

@@ -4,7 +4,7 @@
     "id": "fatyzzz-default-track",
     "name": "Arranger: fatyzzz Default Track",
     "area": "Arranger",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "fatyzzz",
     "description": "Experimental. Every new empty audio or instrument track you add gets the track preset you chose, in the same undo step.",
     "documentation": "readme"
@@ -76,6 +76,12 @@
       "name": "doCreateInstrumentTrack",
       "descriptor": "(I)V"
     },
+    "dqz.beI": {
+      "kind": "method",
+      "owner": "dqz",
+      "name": "beI",
+      "descriptor": "(LepY;)V"
+    },
     "BRd.beI": {
       "kind": "method",
       "owner": "BRd",
@@ -93,6 +99,18 @@
       "owner": "com/bitwig/flt/document/core/master/GJy",
       "name": "beI",
       "descriptor": "(LofZ;IIZLEoh;Lcom/bitwig/flt/document/core/master/Dlh;)V"
+    },
+    "com.bitwig.flt.document.core.iface.clipboard.track.TrackInsertionPoint.MgQ": {
+      "kind": "field",
+      "owner": "com/bitwig/flt/document/core/iface/clipboard/track/TrackInsertionPoint",
+      "name": "MgQ",
+      "descriptor": "Lcom/bitwig/flt/document/core/iface/uVN;"
+    },
+    "com.bitwig.flt.document.core.iface.clipboard.track.TrackInsertionPoint.sCA": {
+      "kind": "field",
+      "owner": "com/bitwig/flt/document/core/iface/clipboard/track/TrackInsertionPoint",
+      "name": "sCA",
+      "descriptor": "I"
     }
   },
   "hooks": [
@@ -169,6 +187,18 @@
       }
     },
     {
+      "id": "input-modifiers",
+      "target": "dqz.beI",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "input",
+        "descriptor": "(LepY;)V",
+        "args": [
+          "arg1"
+        ]
+      }
+    },
+    {
       "id": "drop-clip-from-file",
       "target": "BRd.beI",
       "transform": "WRAP_OBJECT_RETURN",
@@ -235,5 +265,9 @@
   "helper": {
     "jar": "helper.jar",
     "class": "io.github.fatyzzz.defaulttrack.DefaultTrackHooks"
-  }
+  },
+  "opens": [
+    "com.bitwig.flt.document.core.iface.clipboard.track.TrackInsertionPoint.MgQ",
+    "com.bitwig.flt.document.core.iface.clipboard.track.TrackInsertionPoint.sCA"
+  ]
 }

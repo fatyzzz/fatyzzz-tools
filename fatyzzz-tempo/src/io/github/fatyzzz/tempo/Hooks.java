@@ -303,6 +303,7 @@ public final class Hooks {
     private static void pend(Late l, Pending e) {
         l.events().add(e);
         WAITING.put(e.event(), l);
+        ImportStep.watch(e.event());
     }
 
     /** The late step took l's events. */
@@ -346,6 +347,7 @@ public final class Hooks {
             File f = p == null ? null : p.beI();
             Late l = f == null ? null : LATE.get(f.getAbsolutePath());
             if (l == null || undo == null || l.events().isEmpty() || !l.job().result().isDone()) return;
+            if (MapHooks.running(f) != null) return; // the map decides the events' tempo first: lateAlone, once
             LATE.remove(f.getAbsolutePath());
             done(l);
             undo.appendChanges(() -> applyAll(f, l, "with the file's tempo, in the import's undo step"));
@@ -354,19 +356,37 @@ public final class Hooks {
         }
     }
 
-    /** Ours is done and no file tempo step took the events (the file's tempo was known): one small undo step of its own. */
+    /**
+     * Ours is done and no file tempo step took the events (the file's tempo was known, or its tempo map was still running).
+     * After the map, if any: when the map gives the events their tempo (first section, markers), ours is not written at
+     * all (it was overwritten right after, as a second step). Into the import's undo step while that is the latest one
+     * (ImportStep), else one small undo step of its own.
+     */
     private static void lateAlone(String key) {
-        Late l = LATE.remove(key);
+        Late l = LATE.get(key);
+        File f = new File(key);
+        CompletableFuture<?> map = l == null ? null : MapHooks.running(f);
+        if (map != null) {
+            map.whenComplete((m, x) -> drf.EO().asyncExec(() -> lateAlone(key)));
+            return;
+        }
+        LATE.remove(key);
         done(l);
         try {
             if (l == null || l.events().isEmpty() || l.job().result().isCompletedExceptionally()) return;
+            if (MapHooks.takes(f)) {
+                MOD.log("tempo late: " + f.getName() + ": ours " + num(l.job().result().join().bpm()) + " not written, the tempo map sets the events' tempo");
+                return;
+            }
             poA any = null;
             for (Pending e : l.events()) if (e.event().waj() != null && Tempo.lateApply(e.warp(), warp(e.event()), l.job().result().join().bpm(), l.bitwig())) any = e.event();
-            File f = new File(key);
             if (any == null) {
                 applyAll(f, l, "after the import"); // nothing to change: logs why, no undo step
                 return;
             }
+            boolean one = true;
+            for (Pending e : l.events()) if (e.event().waj() != null && !ImportStep.same(any, e.event())) one = false;
+            if (one && ImportStep.append(any, () -> applyAll(f, l, "after the import, in its undo step"))) return;
             if (any.BBg(bMt.class) instanceof bMt doc) doc.FCy();
             if (!any.beI("Detect Event Tempo", new dEy[0])) return;
             try {

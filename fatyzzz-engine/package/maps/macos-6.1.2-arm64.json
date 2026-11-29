@@ -1,0 +1,314 @@
+{
+  "format": "bml-native-map-v1",
+  "mod": "fatyzzz-engine",
+  "engine": {
+    "key": "macos-6.1.2-arm64",
+    "bitwig_version": "6.1.2",
+    "platform": "macos",
+    "architecture": "arm64",
+    "binary": "engine-arm64",
+    "sha256": "af28c5531cd54cc0d48636bb5f91e5cf7ffec6fd6d477396596f8d3dd6f76348",
+    "uuid": "9003E40B-D29B-392F-8875-D3AD7219452B"
+  },
+  "classes": {
+    "Slice2TimeStrechWorker": {
+      "rtti": "N3flt4core22Slice2TimeStrechWorkerE",
+      "vtable": "0x3f00880",
+      "entries": 5,
+      "slots": {
+        "0": {
+          "rva": "0x1b1cae8",
+          "name": "~Slice2TimeStrechWorker (D1)",
+          "prologue": "c0 03 5f d6",
+          "size": 4,
+          "contains": [
+            "c0 03 5f d6"
+          ]
+        },
+        "1": {
+          "rva": "0x1b1caec",
+          "name": "~Slice2TimeStrechWorker (D0)",
+          "prologue": "?? ?? ?? 14/fc",
+          "size": 4
+        },
+        "2": {
+          "rva": "0x1b1caf0",
+          "name": "reset",
+          "prologue": "08 00 42 91 09 00 42 91 00 e4 00 6f 20 81 9f ad 09/1f ?? ?? 90/9f 21 01/03 40/c0 fd 89 84 80 52 09 01 a0 72",
+          "size": 148,
+          "swap": true
+        },
+        "3": {
+          "rva": "0x1b1cb84",
+          "name": "render",
+          "prologue": "ef 3b b6 6d ed 33 01 6d eb 2b 02 6d e9 23 03 6d fc 6f 04 a9 fa 67 05 a9 f8 5f 06 a9 f6 57 07 a9",
+          "size": 3328,
+          "contains": [
+            "09 1a 84 52",
+            "00/e0 10 80 b9",
+            "e0/e0 a3 90 52",
+            "60/e0 3d aa 72"
+          ],
+          "swap": true
+        },
+        "4": {
+          "rva": "0x1b137bc",
+          "name": "hook",
+          "prologue": "c0 03 5f d6",
+          "size": 4,
+          "same_as": "InterpolatingTimeStrechWorker[4]"
+        }
+      }
+    },
+    "InterpolatingTimeStrechWorker": {
+      "rtti": "N3flt4core29InterpolatingTimeStrechWorkerE",
+      "vtable": "0x3f00aa8",
+      "entries": 6,
+      "slots": {
+        "3": {
+          "rva": "0x1b1fbc8",
+          "name": "render",
+          "prologue": "fc 6f ba a9 fa 67 01 a9 f8 5f 02 a9 f6 57 03 a9 f4 4f 04 a9 fd 7b 05 a9 fd 43 01 91 09 0c 84 52",
+          "size": 700
+        },
+        "4": {
+          "rva": "0x1b137bc",
+          "name": "hook",
+          "prologue": "c0 03 5f d6",
+          "size": 4
+        }
+      }
+    }
+  },
+  "functions": {
+    "writer": {
+      "rva": "0x1b138c0",
+      "called_by": "Slice2TimeStrechWorker[3]",
+      "note": "writer(out, n, L, R): interleaves the two 1024-frame stack buffers into the output",
+      "prologue": "00 10 40 fd 01 10 6e 1e 00 20 61 1e 01/1f ?? ?? 54",
+      "size": 536
+    },
+    "fetch": {
+      "rva": "0x1b1d884",
+      "called_by": "Slice2TimeStrechWorker[3]",
+      "min_calls": 3,
+      "note": "fetch(this+0x18 cache, src, pos 32.32, channel) -> float",
+      "prologue": "ff c3 02 d1 fc 6f 05 a9 fa 67 06 a9 f8 5f 07 a9",
+      "size": 992
+    }
+  },
+  "fields": {
+    "worker.sample_rate": {
+      "offset": "0x10",
+      "note": "int32 in Slice2TimeStrechWorker",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "00/e0 10 80 b9"
+        ]
+      }
+    },
+    "worker.source_cache": {
+      "offset": "0x18",
+      "note": "fetch() cache argument: add x0, xN, #0x18 before each bl fetch",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "00/1f 60/fc 00 91"
+        ]
+      }
+    },
+    "worker.state": {
+      "offset": "0x80000",
+      "note": "base of the slice voice state block (beats.h W)",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "00/e0 00 42 91"
+        ]
+      }
+    },
+    "worker.state.clock": {
+      "offset": "0x803f0",
+      "note": "ldr xT, [state, #0x3f0]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? f8/fc 41 f9"
+        ]
+      }
+    },
+    "worker.state.pos_a": {
+      "offset": "0x803f8",
+      "note": "ldr xT, [state, #0x3f8]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? fc/fc 41 f9"
+        ]
+      }
+    },
+    "worker.state.pos_c": {
+      "offset": "0x80400",
+      "note": "ldr xT, [state, #0x400]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 00/fc 42 f9"
+        ]
+      }
+    },
+    "worker.state.pos_b": {
+      "offset": "0x80408",
+      "note": "ldr xT, [state, #0x408]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 04/fc 42 f9"
+        ]
+      }
+    },
+    "worker.state.loop_start": {
+      "offset": "0x80410",
+      "note": "ldr xT, [state, #0x410]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 08/fc 42 f9"
+        ]
+      }
+    },
+    "worker.state.end_a": {
+      "offset": "0x80418",
+      "note": "ldr xT, [state, #0x418]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 0c/fc 42 f9"
+        ]
+      }
+    },
+    "worker.state.fast_a": {
+      "offset": "0x80420",
+      "note": "byte; ldrb wT, [state, #0x420]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 80/fc 50 39"
+        ]
+      }
+    },
+    "worker.state.fast_b": {
+      "offset": "0x80421",
+      "note": "byte; ldrb wT, [state, #0x421]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 84/fc 50 39"
+        ]
+      }
+    },
+    "worker.state.gate": {
+      "offset": "0x80422",
+      "note": "byte; ldrb wT, [state, #0x422]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 88/fc 50 39"
+        ]
+      }
+    },
+    "worker.state.gain_a": {
+      "offset": "0x80424",
+      "note": "float; reset: mov wN,#0x424 / movk wN,#0x8,lsl#16; render: ldr sT, [state, #0x424]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[2]",
+        "contains": [
+          "80/e0 84 80 52",
+          "00/e0 01 a0 72"
+        ]
+      }
+    },
+    "worker.state.gain_b": {
+      "offset": "0x80428",
+      "note": "float; ldr sT, [state, #0x428]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 28/fc 44 bd"
+        ]
+      }
+    },
+    "worker.state.next": {
+      "offset": "0x80430",
+      "note": "ldr xT, [state, #0x430]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 18/fc 42 f9"
+        ]
+      }
+    },
+    "worker.state.start": {
+      "offset": "0x80438",
+      "note": "ldr xT, [state, #0x438]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 1c/fc 42 f9"
+        ]
+      }
+    },
+    "worker.state.tail": {
+      "offset": "0x80440",
+      "note": "int: 0 none, 1 grain, 2 ping-pong; ldr wT, [state, #0x440]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 40/fc 44 b9"
+        ]
+      }
+    },
+    "worker.state.b_on": {
+      "offset": "0x80444",
+      "note": "byte; ldrb wT, [state, #0x444]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 10/fc 51 39"
+        ]
+      }
+    },
+    "worker.state.tail_on": {
+      "offset": "0x80445",
+      "note": "byte; ldrb wT, [state, #0x445]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 14/fc 51 39"
+        ]
+      }
+    },
+    "worker.state.c_on": {
+      "offset": "0x80446",
+      "note": "byte; ldrb wT, [state, #0x446]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "?? 18/fc 51 39"
+        ]
+      }
+    },
+    "source.slice_mode": {
+      "offset": "0x40088",
+      "note": "int in the render source: add xS, x1, #0x40, lsl #12 then ldr wT, [xS, #0x88]",
+      "evidence": {
+        "in": "Slice2TimeStrechWorker[3]",
+        "contains": [
+          "20/e0 00 41 91",
+          "?? 88/fc 40 b9"
+        ]
+      }
+    }
+  }
+}

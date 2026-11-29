@@ -15,7 +15,7 @@ With the mod on, this is fixed when audio comes into the project, with nothing t
   - WAV/AIFF: the start of the file is checked for the traces an MP3 decode leaves. Only a clear match is trimmed; original WAV/AIFF files are left alone.
   - Other formats such as FLAC and OGG are left alone.
 - **Never twice.** The shift is applied only at creation and only while the event still starts at the file's first sample.
-- **Drags and big drops.** When the check finishes after you drop a dragged file (long MP3s), the dropped event still gets the shift, as its own undo step "Remove Codec Gap". In big multi-file drops it is applied before Bitwig places the events, inside the drop's undo step.
+- **Drags and big drops.** When the check finishes after you drop a dragged file (long MP3s), the dropped event still gets the shift, added to the drop's undo step while that is still the latest one, else as its own undo step "Remove Codec Gap". In big multi-file drops it is applied before Bitwig places the events, inside the drop's undo step.
 
 Every import writes one log line, `import: <file>: ...`, with what was found and what was done or why it was left alone.
 
@@ -26,7 +26,7 @@ Settings > Mods > fatyzzz Trim:
 - **Remove MP3 gap automatically (new audio only)**, on by default.
 - **Longest gap in WAV/AIFF files**, 80 ms.
 - **Trim leading silence on import**, on by default: after the gap, the content start also moves past leading silence under -72 dBFS, keeping 2 ms before the first sound. Left alone when the sound comes within 5 ms or not within 500 ms.
-- **Align to kick grid (songs, new audio only)**, off by default: puts the kicks exactly on the event's beat grid when there is a clear one, to the sample. The grid is the event's own tempo, counted from the content start; RAW events are left alone. Kicks are taken at the start of their attack. Late kicks: the content start moves later. Early kicks: it moves earlier into trimmed audio, or to the next grid line only if what that cuts is quiet. Stems dropped together, or from a stems or construction-kit folder, get one shift for the whole group and their leading silence is never trimmed. Files with no clear grid (pads, ambient, rubato) are left alone with a log line. Off by default because it also moves originals that are a few ms late on purpose.
+- **Align to kick grid (songs, new audio only)**, off by default: puts the kicks exactly on the event's beat grid when there is a clear one, to the sample. The grid is the event's own tempo, counted from the content start; RAW events are left alone. Kicks are taken at the start of their attack. Late kicks: the content start moves later. Early kicks: it moves earlier into trimmed audio, or to the next grid line only if what that cuts is quiet. Stems dropped together, or from a stems or construction-kit folder, get one shift for the whole group and their leading silence is never trimmed. Files with no clear grid (pads, ambient, rubato) are left alone with a log line. When fatyzzz Tempo gives a file with tempo changes its first section's tempo after the import, the event is aligned again at that tempo, in the same undo step. Off by default because it also moves originals that are a few ms late on purpose.
 - **Show silence trim actions**, see below.
 
 There is no menu item and no Inspector row for the gap.

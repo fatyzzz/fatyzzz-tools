@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Files with tempo changes get the first section's tempo when *Tempo changes* is Off, so the start lines up with the project grid.
+- A tempo or warp markers that arrive after the import now go into the import's undo step, so one undo removes everything.
+- Tempo maps are kept on disk (`~/Library/Caches/fatyzzz-tempo/maps`), so a song comes in with its map right away the next time.
+- A file whose tempo map is still running no longer gets its tempo written twice.
+
 ## 0.1.1
 
 - Tempo maps: files of 30 s or more get their tempo sections, jumps and ramps logged. With the new *Tempo changes: Warp markers* setting, files with several sections get warp markers so every beat lands on the grid.

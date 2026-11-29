@@ -93,6 +93,7 @@ public final class TrimSelfTest {
         late();
         grid();
         tempoChanges();
+        retempo();
         gap();
         stems();
         kitStems();
@@ -445,6 +446,35 @@ public final class TrimSelfTest {
         double spb3 = 60 / 128.0;
         g = GridAlign.analyse(GridAlign.kicks(trackAt(steady, 0.007, 85, 24), SR), t -> t / spb3, b -> b * spb3, 0.1);
         check("steady: aligned, no section note", !g.log().startsWith("first section") && near(g.shift(), 0.007, 0.0001), g.log());
+    }
+
+    /** fatyzzz-tempo's late first-section tempo: the grid step again (GapHooks.retempo), once, only on our events. */
+    static void retempo() {
+        // import at 172 (the ramp's main section): skipped; tempo then gives 140 (first section): 12 ms from the base
+        double[] ramp = beats(b -> b < 64 ? 140 : b < 96 ? 140 + 32 * (b - 64) / 32 : 172, 0.1, 260);
+        GridAlign.Kicks k = GridAlign.kicks(trackAt(ramp, 0.012, 85, 21), SR);
+        double base = 0.1, spb = 60 / 172.0, spb1 = 60 / 140.0;
+        GridAlign.Result at = GridAlign.analyse(k, t -> t / spb, b -> b * spb, base);
+        check("retempo: import tempo skipped", Double.isNaN(at.shift()), at.log());
+        GridAlign.Result now = GridAlign.analyse(k, t -> t / spb1, b -> b * spb1, base);
+        check("retempo: first section aligns", near(TrimPlan.retempo(base, base, base, now.shift()), base + 0.012, 0.0001), now.log());
+        // the import aligned +5 ms at the wrong tempo: replaced, not added to; no grid now: back to the base
+        check("retempo: replaces the import's shift", near(TrimPlan.retempo(base + 0.005, base + 0.005, base, now.shift()), base + 0.012, 0.0001), null);
+        check("retempo: no grid now, shift goes out", TrimPlan.retempo(base + 0.005, base + 0.005, base, Double.NaN) == base, null);
+        check("retempo: nothing to change", Double.isNaN(TrimPlan.retempo(base, base, base, Double.NaN)), null);
+        check("retempo: moved since the import, left", Double.isNaN(TrimPlan.retempo(base + 0.05, base, base, 0.012)), null);
+        // once per event, only remembered events, copies through their origin
+        TrimPlan.Rerun<Object, String> r = new TrimPlan.Rerun<>();
+        Object origin = new Object(), copy = new Object(), other = new Object();
+        r.remember(origin, "ours");
+        check("retempo: an old event is never touched", r.claim(other, other) == null, null);
+        check("retempo: the placed copy, via its origin", "ours".equals(r.claim(copy, origin)), null);
+        check("retempo: at most once", r.claim(copy, origin) == null, null);
+        check("retempo: the unplaced source too", "ours".equals(r.claim(origin, origin)) && r.claim(origin, origin) == null, null);
+        Object old = new Object();
+        r.remember(old, "old");
+        for (int i = 0; i < 70; i++) r.remember(new Object(), "x");
+        check("retempo: old imports forgotten", r.claim(old, old) == null, null);
     }
 
     static Trim.Params abs(double db) {

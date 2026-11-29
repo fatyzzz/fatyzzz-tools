@@ -46,6 +46,13 @@ public final class DefaultTrackSelfTest {
         check(!Presets.allFromFiles(List.of(), files) && !Presets.allFromFiles(null, files), "no clips");
         check(Presets.added(List.of(a, b), List.of(a, c, b, d)).equals(List.of(c, d)), "added tracks");
         check(Presets.added(List.of(a), List.of(a)).isEmpty(), "nothing added");
+        check("g".equals(Presets.trackColor(false, true, "g", "a")), "in a group: the group's color");
+        check("a".equals(Presets.trackColor(false, false, "g", "a")), "top level: the track above");
+        check(Presets.trackColor(false, false, null, null) == null, "top of the project: keep the preset's color");
+        check(Presets.trackColor(true, true, "g", "a") == null && Presets.trackColor(true, false, null, "a") == null, "from preset");
+        check(Presets.bypass(true, false), "Option held: plain track");
+        check(!Presets.bypass(false, false), "no Option: preset");
+        check(!Presets.bypass(true, true), "controller ignores Option");
         System.out.println("DEFAULT_TRACK_OK");
     }
 

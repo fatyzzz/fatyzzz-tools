@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Align to kick grid runs again when fatyzzz Tempo changes the event's tempo after the import.
+- A codec gap shift that arrives late now goes into the import's undo step.
+
 ## 0.1.1
 
 - Align to kick grid now puts the kicks exactly on the event's beat grid, to the sample, and leaves files without a clear grid alone.

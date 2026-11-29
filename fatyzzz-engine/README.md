@@ -49,8 +49,9 @@ Beats+ clip to Stretch mode it keeps Grain size Large.
   - macOS: `libfatyzzz_engine.dylib` (arm64 + x86_64) through `DYLD_INSERT_LIBRARIES`.
   - Windows: `fatyzzz_engine.dll`, loaded into the engine right after it starts.
   - Linux: `libfatyzzz_engine.so` through `LD_PRELOAD`.
-  - Except on Apple Silicon, the library only patches an engine whose layout matches one of the files in `maps/`;
-    anything else leaves it stock.
+  - The library patches the engine only with a map of its layout: one of the files in `maps/`, else one it builds
+    from the running engine at load (a few ms) and keeps, so the next start reuses it: `maps/` in the native files folder on macOS and Windows (see
+    Troubleshooting), `~/.cache/fatyzzz-engine/maps/` (or `$XDG_CACHE_HOME/fatyzzz-engine/maps/`) on Linux. If the engine doesn't pass every check, it stays stock.
 - Source: `src/` (Java) and `native/` (C++, `native/build.sh` rebuilds the Apple Silicon part of the dylib and
   ad-hoc signs it). The Windows, Linux and Intel libraries come prebuilt in the release zip.
 

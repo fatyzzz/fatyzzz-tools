@@ -19,7 +19,7 @@ public final class Options implements PreferenceProvider {
     private static volatile int min = clamp(STORE.getInt("min", (int) DEF.lo), 40, 150);
     private static volatile int max = clamp(STORE.getInt("max", (int) DEF.hi), 80, 300);
     static final String[] TEMPO_CHANGES = {"Off", "Warp markers"};
-    /** Off until checked live: the map is still worked out and logged (MapHooks). */
+    /** Off: one tempo, the first section's, for files with tempo changes; Warp markers: the whole map (MapHooks). */
     private static volatile int tempoChanges = clamp(STORE.getInt("tempo_changes", 0), 0, 1);
 
     private static int clamp(double v, int lo, int hi) {

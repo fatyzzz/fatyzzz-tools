@@ -33,6 +33,17 @@ public class TempoMapTest {
         check("map: 140 -> ramp -> 172: " + r.log(), r.kind() == TempoMap.Kind.CHANGES && r.sections().size() == 2
                 && Math.abs(r.sections().get(0).bpm() - 140) < 0.05 && Math.abs(r.sections().get(1).bpm() - 172) < 0.05
                 && r.joins().get(0).equals("ramp") && TempoMap.writable(r.markers()) && !r.single() && r.first() == r.sections().get(0).bpm());
+        TempoMap.Result back = TempoMap.parse(r.toText());
+        check("map: disk cache text round trip", back.toText().equals(r.toText()) && back.log().equals(r.log())
+                && Arrays.deepEquals(back.markers(), r.markers()) && back.equals(back) && back.sections().equals(r.sections()));
+        check("map: cache text of a steady map, no markers", TempoMap.parse(st.toText()).markers() == null && TempoMap.parse(st.toText()).log().equals(st.log()));
+        boolean bad = false;
+        try {
+            TempoMap.parse("kind CHANGES\nsection 1 2\n");
+        } catch (IllegalArgumentException x) {
+            bad = true;
+        }
+        check("map: a broken cache file is refused", bad);
         double[] e = errors(r, rb);
         check(String.format(java.util.Locale.ROOT, "map: ramp beats on the grid, p95 %.1f ms, max %.1f ms", e[0], e[1]), e[0] < 5 && e[1] < 20);
 
@@ -43,6 +54,25 @@ public class TempoMapTest {
                 && Math.abs(js.sections().get(1).bpm() - 140) < 0.05);
         e = errors(js, jb);
         check(String.format(java.util.Locale.ROOT, "map: switch beats on the grid, p95 %.1f ms, max %.1f ms", e[0], e[1]), e[0] < 5 && e[1] < 20);
+
+        // Tempo changes Off: the events get the first section's tempo, not the whole-file estimate
+        check("event tempo: 140 -> 172 gets 140 over the import's 160", r.eventTempo(160, false, true) == 140);
+        check("event tempo: a name's 172 contradicts the first section, 140 wins", r.eventTempo(172, true, true) == 140);
+        check("event tempo: a name's 140.5 near the first section stays", r.eventTempo(140.5, true, true) == 140.5);
+        check("event tempo: 170 -> 140 switch gets 170", js.eventTempo(140, false, true) == 170);
+        double[] down = beats(b -> b < 128 ? 172 : b < 160 ? 172 - 32 * (b - 128) / 32 : 140, 128 + 32 + 96, 0);
+        TempoMap.Result dm = map(down, 0, 140);
+        check("event tempo: 172 -> ramp -> 140 gets 172: " + dm.log(), dm.kind() == TempoMap.Kind.CHANGES && dm.eventTempo(140, false, true) == 172);
+        double[] intro = beats(b -> b < 64 ? 140 : b < 96 ? 140 + 32 * (b - 64) / 32 : 172, 64 + 32 + 128, 0);
+        for (int i = 0; i < intro.length; i++) intro[i] += 18; // 18 s without beats first
+        TempoMap.Result im = map(intro, 0, 172);
+        check("event tempo: beatless intro, then 140 -> 172 gets 140: " + im.log(), im.kind() == TempoMap.Kind.CHANGES
+                && im.eventTempo(172, false, true) == 140 && im.sections().get(0).from() > 15);
+        check("event tempo: steady keeps the import's", st.eventTempo(128, false, true) == 128);
+        TempoMap.Section shortS = new TempoMap.Section(140, 0, 12, 0), longS = new TempoMap.Section(171.99, 14, 200, 14);
+        TempoMap.Result sh = new TempoMap.Result(TempoMap.Kind.CHANGES, List.of(shortS, longS), List.of("ramp"), 140, 172, null);
+        check("event tempo: a first section under 20 s gives way, 171.99 snaps", sh.eventTempo(150, false, true) == 172
+                && sh.eventTempo(150, false, false) == 171.99);
 
         // live playing: 100 BPM wandering +-2 % over 40 s, no stable sections
         double[] lb = beats(b -> 100 * (1 + 0.02 * Math.sin(2 * Math.PI * b / 67)), 260, 0);
