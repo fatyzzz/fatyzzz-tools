@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Slice to Events with Fades no longer depends on a Bitwig split helper whose signature changes between builds, so it also loads on Bitwig 6.1 builds that have an older version of it.
+
 ## 0.1.3
 
 - New *fatyzzz stretch for new audio* (Settings > Behavior > Defaults): new audio gets a stretch mode by sound type. Drum loops Slice, melodic loops and vocals Elastique Pro, one-shots RAW, songs and stems Elastique Pro, each changeable.

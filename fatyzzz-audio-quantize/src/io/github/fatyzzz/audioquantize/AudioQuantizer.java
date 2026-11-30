@@ -24,7 +24,9 @@ import bitwig.obf.klW; // Bitwig's quantize grid (fG with swing): MgQ(D) nearest
 import bitwig.obf.oCa; // a warp marker: sCA(beat, seconds), ie() beat, beI() seconds
 import bitwig.obf.poA; // an audio event
 import com.bitwig.flt.document.core.master.IKp; // Gef(item) = the event's start in the editor's timeline
-import com.bitwig.flt.document.core.master.hoV; // beI(D,MSQ,jzl,List,Pws,Consumer) = Bitwig's single split
+import bitwig.obf.TKq;
+import bitwig.obf.snd;
+import com.bitwig.ramona.core.m1k;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Marker;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Onset;
@@ -315,6 +317,25 @@ final class AudioQuantizer {
     }
 
     /**
+     * Bitwig's single split of one event at beat x (hoV.beI(D,MSQ,jzl,List,Pws,Consumer) with MSQ null, inlined: 6.1
+     * builds only have an older shape of it). The left part stays in a; returns the new right part, or null if x is
+     * not inside a.
+     */
+    static poA splitAt(double x, jzl lane, poA a, Pws pws) {
+        x = aoP.beI(x);
+        if (!(x > a.ie() && x < a.oiY())) return null;
+        poA b = (poA) a.ni_();
+        m1k.beI(b);
+        b.beI(x, true, pws);
+        a.wGt(x);
+        a.Gef((snd) lane, pws);
+        lane.beI((gZu) b, lane.ymo(b.ie()));
+        b.beI((snd) lane, pws);
+        if ((Object) b instanceof TKq t) t.el();
+        return b;
+    }
+
+    /**
      * Splits one event as planned (positions minus off = lane beats), then moves every slice the way Bitwig's audio
      * quantize (zFE) moves events: all out of the lane first, then per slice start, end, fades (all rounded with
      * aoP.beI), make room on the lane, sorted insert. Bitwig's single split keeps the left part in the event and
@@ -327,11 +348,10 @@ final class AudioQuantizer {
         parts.add(a);
         poA cur = a;
         for (int i = 1; i < plan.size(); i++) {
-            poA[] made = new poA[1];
-            hoV.beI(plan.get(i).src() - off, null, (jzl) lane, List.of(cur), pws, o -> made[0] = (poA) o);
-            if (made[0] == null) throw new IllegalStateException("split failed at " + plan.get(i));
-            parts.add(made[0]);
-            cur = made[0];
+            poA made = splitAt(plan.get(i).src() - off, (jzl) lane, cur, pws);
+            if (made == null) throw new IllegalStateException("split failed at " + plan.get(i));
+            parts.add(made);
+            cur = made;
         }
         for (poA s : parts) lane.beI((gZu) s, false);
         for (int i = 0; i < parts.size(); i++) {

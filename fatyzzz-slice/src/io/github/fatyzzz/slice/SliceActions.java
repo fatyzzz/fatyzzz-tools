@@ -13,12 +13,14 @@ import bitwig.obf.gZu;
 import bitwig.obf.j2X; // stretch mode: beI = RAW, unz = Slice
 import bitwig.obf.jzl; // a lane Bitwig's split accepts
 import bitwig.obf.poA;
+import bitwig.obf.TKq;
+import bitwig.obf.snd;
+import com.bitwig.ramona.core.m1k;
 import bml.actions.ActionProvider;
 import bml.actions.Actions;
 import bml.actions.Menu;
 import bml.notifications.Notifications;
 import com.bitwig.flt.document.core.iface.bMt;
-import com.bitwig.flt.document.core.master.hoV; // beI(D,MSQ,jzl,List,Pws,Consumer) = Bitwig's single split
 import com.bitwig.ramona.core.dEy;
 import io.github.fatyzzz.slice.core.Declick;
 import io.github.fatyzzz.slice.core.Declick.Part;
@@ -116,11 +118,10 @@ public final class SliceActions implements ActionProvider {
         parts.add(a);
         poA cur = a;
         for (int i = 1; i < plan.size(); i++) {
-            poA[] made = new poA[1];
-            hoV.beI(plan.get(i).start(), null, (jzl) lane, List.of(cur), pws, o -> made[0] = (poA) o);
-            if (made[0] == null) throw new IllegalStateException("split failed at " + plan.get(i));
-            parts.add(made[0]);
-            cur = made[0];
+            poA made = splitAt(plan.get(i).start(), (jzl) lane, cur, pws);
+            if (made == null) throw new IllegalStateException("split failed at " + plan.get(i));
+            parts.add(made);
+            cur = made;
         }
         for (poA s : parts) lane.beI((gZu) s, false);
         for (int i = 0; i < parts.size(); i++) {
@@ -141,6 +142,25 @@ public final class SliceActions implements ActionProvider {
             lane.MgQ((gZu) s);
         }
         return parts.size();
+    }
+
+    /**
+     * Bitwig's single split of one event at beat x (hoV.beI(D,MSQ,jzl,List,Pws,Consumer) with MSQ null, inlined: 6.1
+     * builds only have an older shape of it). The left part stays in a; returns the new right part, or null if x is
+     * not inside a.
+     */
+    static poA splitAt(double x, jzl lane, poA a, Pws pws) {
+        x = aoP.beI(x);
+        if (!(x > a.ie() && x < a.oiY())) return null;
+        poA b = (poA) a.ni_();
+        m1k.beI(b);
+        b.beI(x, true, pws);
+        a.wGt(x);
+        a.Gef((snd) lane, pws);
+        lane.beI((gZu) b, lane.ymo(b.ie()));
+        b.beI((snd) lane, pws);
+        if ((Object) b instanceof TKq t) t.el();
+        return b;
     }
 
     /** The audio regions of the selected audio events (as fatyzzz-trim). */

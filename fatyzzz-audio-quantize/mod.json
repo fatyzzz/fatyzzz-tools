@@ -4,7 +4,7 @@
     "id": "fatyzzz-audio-quantize",
     "name": "Audio Editor: fatyzzz Audio Quantize",
     "area": "Audio Editor",
-    "version": "0.1.1",
+    "version": "0.1.4",
     "author": "fatyzzz",
     "description": "Replaces Quantize Audio with an onset quantize that moves only the strong hits, by warping or slicing, and keeps multitrack selections phase-locked. Also adds Extract Groove from Audio to the audio event menu.",
     "documentation": "readme"
