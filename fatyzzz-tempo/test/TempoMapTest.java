@@ -36,6 +36,15 @@ public class TempoMapTest {
         TempoMap.Result back = TempoMap.parse(r.toText());
         check("map: disk cache text round trip", back.toText().equals(r.toText()) && back.log().equals(r.log())
                 && Arrays.deepEquals(back.markers(), r.markers()) && back.equals(back) && back.sections().equals(r.sections()));
+        cache(r);
+        // sections snap to whole BPM when their beats fit it as well (3 ms jitter); a real 124.6 stays
+        TempoMap.Result s125 = map(beats(b -> b < 64 ? 125 : b < 96 ? 125 + 47 * (b - 64) / 32 : 172, 64 + 32 + 128, 0), 0.003, -1);
+        check("map: 125 -> ramp -> 172 snaps to 125.00 / 172.00: " + s125.log(), s125.kind() == TempoMap.Kind.CHANGES && s125.sections().size() == 2
+                && s125.sections().get(0).bpm() == 125 && s125.sections().get(1).bpm() == 172);
+        TempoMap.Result s1246 = map(beats(b -> b < 96 ? 124.6 : b < 128 ? 124.6 + 47.4 * (b - 96) / 32 : 172, 96 + 32 + 128, 0), 0.003, -1);
+        double b0 = s1246.sections().isEmpty() ? -1 : s1246.first();
+        check("map: a real 124.6 section doesn't snap: " + s1246.log(), s1246.kind() == TempoMap.Kind.CHANGES && Math.abs(b0 - 124.6) < 0.05
+                && b0 != 125 && b0 != 124.5 && s1246.sections().get(1).bpm() == 172);
         check("map: cache text of a steady map, no markers", TempoMap.parse(st.toText()).markers() == null && TempoMap.parse(st.toText()).log().equals(st.log()));
         boolean bad = false;
         try {
@@ -46,6 +55,8 @@ public class TempoMapTest {
         check("map: a broken cache file is refused", bad);
         double[] e = errors(r, rb);
         check(String.format(java.util.Locale.ROOT, "map: ramp beats on the grid, p95 %.1f ms, max %.1f ms", e[0], e[1]), e[0] < 5 && e[1] < 20);
+
+        smoothRamp();
 
         // a straight switch (DnB intro at 170, then 140 halftime-free section)
         double[] jb = beats(b -> b < 96 ? 170 : 140, 96 + 128, 0);
@@ -79,6 +90,74 @@ public class TempoMapTest {
         TempoMap.Result lv = map(lb, 0.004, -1);
         check("map: live drift is variable: " + lv.log(), lv.kind() == TempoMap.Kind.VARIABLE && !lv.single()
                 && lv.log().startsWith("variable tempo 9"));
+    }
+
+    /**
+     * Ramps come from one smooth curve: a 5-minute song (172 for 256 beats, ramp to 140 over 32, 140 for 256, jump to
+     * 150 for 200, 2 ms jitter) gets ramp segments that only fall, stay within the two sections' tempos and keep every
+     * beat on the grid; outlier onsets don't bend the fit.
+     */
+    /** Disk cache (MapCache): found by the file alone (no import tempo needed, as after a relaunch); a changed file misses. */
+    static void cache(TempoMap.Result r) {
+        try {
+            java.io.File dir = java.nio.file.Files.createTempDirectory("tempo-cache").toFile(), song = new java.io.File(dir, "song.mp3");
+            java.nio.file.Files.write(song.toPath(), new byte[1000]);
+            check("cache: miss before", MapCache.read(dir, song) == null);
+            MapCache.write(dir, song, r);
+            TempoMap.Result got = MapCache.read(dir, song);
+            check("cache: hit by the file alone", got != null && got.toText().equals(r.toText()));
+            check("cache: other file misses", MapCache.read(dir, new java.io.File(dir, "other.mp3")) == null);
+            song.setLastModified(song.lastModified() - 60_000);
+            check("cache: edited file (date) misses", MapCache.read(dir, song) == null);
+            MapCache.write(dir, song, r);
+            java.nio.file.Files.writeString(MapCache.file(dir, song).toPath(), "garbage");
+            check("cache: unreadable entry misses and goes", MapCache.read(dir, song) == null && !MapCache.file(dir, song).exists());
+        } catch (java.io.IOException e) {
+            check("cache: " + e, false);
+        }
+    }
+
+    static void smoothRamp() {
+        double[] sb = beats(b -> b < 256 ? 172 : b < 288 ? 172 - 32 * (b - 256) / 32 : b < 544 ? 140 : 150, 744, 0.1);
+        TempoMap.Result r = map(sb, 0.002, 172);
+        boolean shape = r.kind() == TempoMap.Kind.CHANGES && r.sections().size() == 3 && r.joins().equals(List.of("ramp", "jump"));
+        check("smooth ramp: 5-min song is 172 -> ramp -> 140 -> jump -> 150: " + r.log(), shape);
+        if (!shape) return;
+        double hi = r.sections().get(0).bpm(), lo = r.sections().get(1).bpm(), prev = hi, top = 0, bottom = 1e9;
+        boolean falling = true;
+        double[][] m = r.markers();
+        for (int i = 1; i < m.length; i++) {
+            if (m[i - 1][1] < r.sections().get(0).to() - 1e-9 || m[i - 1][1] >= r.sections().get(1).from() - 1e-9) continue;
+            double bpm = 60 * (m[i][0] - m[i - 1][0]) / (m[i][1] - m[i - 1][1]);
+            falling &= bpm <= prev + 1e-9;
+            prev = bpm;
+            top = Math.max(top, bpm);
+            bottom = Math.min(bottom, bpm);
+        }
+        check(String.format(java.util.Locale.ROOT, "smooth ramp: segments fall monotonically within %.2f..%.2f (%.3f..%.3f)", lo, hi, bottom, top),
+                falling && top <= hi + 1e-6 && bottom >= lo - 1e-6 && top > bottom);
+        double[] e = errors(r, sb);
+        check(String.format(java.util.Locale.ROOT, "smooth ramp: every beat on the grid, p95 %.1f ms, max %.1f ms (%.0f s)", e[0], e[1], sb[sb.length - 1]),
+                e[0] < 5 && e[1] < 10 && sb[sb.length - 1] > 280);
+        double[][] pts = ProjectTempo.points(m, 0, 0, TempoMap.beatAt(m, sb[sb.length - 1]));
+        double ptop = 0;
+        for (double[] x : pts) ptop = Math.max(ptop, x[1]);
+        check(String.format(java.util.Locale.ROOT, "smooth ramp: project tempo never above the first section (%.3f), %d points", ptop, pts.length), ptop <= hi + 1e-6);
+
+        // the fit alone: onsets on a 140 -> 172 ramp over 40 beats after 8 held beats, 6 strong outliers 30 ms off
+        double[] tr = beats(b -> b < 8 ? 140 : b < 48 ? 140 + 32 * (b - 8) / 40 : 172, 49, 0);
+        double[] t = tr.clone(), s = new double[tr.length];
+        java.util.Arrays.fill(s, 1);
+        for (int i : new int[] {5, 12, 20, 21, 33, 40}) { t[i] += 0.030; s[i] = 3; }
+        TempoMap.Ramp f = TempoMap.fitRamp(t, s, tr[0], tr[48], 140, 172, 48);
+        double worst = 0;
+        boolean rising = true;
+        for (int i = 1; i <= 48; i++) {
+            worst = Math.max(worst, Math.abs(f.beats()[i] - tr[i]));
+            if (i > 1) rising &= f.beats()[i] - f.beats()[i - 1] <= f.beats()[i - 1] - f.beats()[i - 2] + 1e-12;
+        }
+        check(String.format(java.util.Locale.ROOT, "smooth ramp: outliers ignored, fit within %.2f ms of the true beats, held %.2f, median residual %.2f ms", worst * 1000, f.s(), f.medMs()),
+                worst < 0.001 && rising && Math.abs(f.s() - 8) <= 0.25 && f.medMs() < 0.5 && f.c() == 0 && f.held(3) && !f.held(20));
     }
 
     /** The segmentation on its own, from window tempos. */

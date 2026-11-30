@@ -107,13 +107,13 @@ public final class SliceHooks {
     }
 
     /**
-     * Tail for new audio (NewTail): Bitwig's one factory for an audio event made from a file; fatyzzz-trim hooks it too.
+     * Tail and stretch mode for new audio (NewTail): Bitwig's one factory for an audio event made from a file; fatyzzz-trim hooks it too.
      * allReturns (single areturn) so @Arg is legal: the file comes from ffm, the event's ref isn't resolved yet here.
      */
     @Hook(id = "slice-tail-on-import", target = poA.class, method = "beI(Lffm;Lj2X;DZ)LpoA;", at = At.WRAP_RETURN, allReturns = true)
     public static poA created(@Return poA a, @Arg(0) ffm src) {
         try {
-            if (a != null && Options.newTail != 0) NewTail.apply(a, src);
+            if (a != null && (Options.newTail != 0 || Options.stretch)) NewTail.apply(a, src);
         } catch (Throwable t) {
             LOG.log("Slice tail for new audio failed, Bitwig's default kept", t);
         }

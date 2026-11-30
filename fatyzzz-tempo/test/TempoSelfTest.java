@@ -105,6 +105,7 @@ public class TempoSelfTest {
         check("map late: only the placed copy", TempoMap.lateTargets(List.of(src, copy), e -> e == copy).equals(List.of(copy)));
         check("map late: none placed, all", TempoMap.lateTargets(List.of(src), e -> false).equals(List.of(src)));
         TempoMapTest.run();
+        ProjectTempoTest.run();
         if (fails > 0) { System.out.println("TEMPO_FAILED " + fails); System.exit(1); }
         System.out.println("TEMPO_OK");
     }

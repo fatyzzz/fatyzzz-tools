@@ -5,6 +5,7 @@ import io.github.fatyzzz.slice.core.Declick.Pt;
 import io.github.fatyzzz.slice.core.Declick.Win;
 import io.github.fatyzzz.slice.core.Lf;
 import io.github.fatyzzz.slice.core.Stems;
+import io.github.fatyzzz.slice.core.Stretch;
 import io.github.fatyzzz.slice.core.Tail;
 import java.util.List;
 import java.util.Locale;
@@ -89,6 +90,7 @@ public final class SliceSelfTest {
         check(Math.abs(df.get(0).fadeOut() - per / 4) < 0.002, "fixed on a bass: quarter period " + df);
         tails();
         stems();
+        stretchNames();
         System.out.println("SLICE_OK");
     }
 
@@ -339,10 +341,47 @@ public final class SliceSelfTest {
         for (Object[] c : cases) {
             int got = Tail.pick(new Lf((float[]) c[1], SR));
             check(got == (int) c[2], "auto tail " + c[0] + ": " + got + " " + Tail.features(new Lf((float[]) c[1], SR)));
-            b.append(' ').append(c[0]).append(' ').append(Tail.NAMES[got]).append(',');
+            Tail.Features f = Tail.features(new Lf((float[]) c[1], SR));
+            int type = Stretch.type(f);
+            check(type == STRETCH.get(c[0]), "stretch type " + c[0] + ": " + type + " " + f);
+            check((type == Stretch.DRUM_LOOPS) == (got == Tail.DRUM_LOOP && !f.pitched()), "stretch drum loops are Tail's drum loops " + c[0]);
+            b.append(' ').append(c[0]).append(' ').append(Tail.NAMES[got]).append('/').append(Stretch.TYPES[type]).append(',');
         }
+        // a 1.5 s sung phrase: two syllables and a third cut off by the loop's end (Features.shortLoop)
+        float[] phrase = new float[0];
+        for (double[] s : new double[][] {{0.5, 220, 247}, {0.5, 294, 262}, {1.0, 220, 220}}) {
+            float[] v = voice(s[0], s[1], s[2]);
+            int keep = s[0] > 0.5 ? v.length / 2 : v.length, at = phrase.length;
+            phrase = Arrays.copyOf(phrase, at + keep);
+            System.arraycopy(v, 0, phrase, at, keep);
+        }
+        Tail.Features vf = Tail.features(new Lf(phrase, SR));
+        check(vf.shortLoop() && Stretch.type(vf) == Stretch.MELODIC_LOOPS, "stretch type short vocal loop: " + vf);
         check(Tail.pick(new Lf(new float[SR], SR)) == Tail.UNKNOWN, "auto tail silence");
+        check(Stretch.type(null) == Stretch.UNKNOWN, "stretch type of nothing");
         System.out.println(b.substring(0, b.length() - 1));
+    }
+
+    static final java.util.Map<Object, Integer> STRETCH = java.util.Map.ofEntries(java.util.Map.entry("dry kick", Stretch.ONESHOTS),
+            java.util.Map.entry("hats", Stretch.DRUM_LOOPS), java.util.Map.entry("ringing kick loop", Stretch.MELODIC_LOOPS), // pure sine kicks read as played notes (Features.pitched)
+            java.util.Map.entry("808 one-shot", Stretch.ONESHOTS), java.util.Map.entry("808 loop", Stretch.MELODIC_LOOPS),
+            java.util.Map.entry("pad", Stretch.MELODIC_LOOPS), java.util.Map.entry("cymbals", Stretch.ONESHOTS), // two held chords: a short loop (Features.shortLoop); a wash: no loop
+            java.util.Map.entry("808 with cymbal", Stretch.MELODIC_LOOPS), java.util.Map.entry("sung shot", Stretch.ONESHOTS),
+            java.util.Map.entry("sliding low voice", Stretch.ONESHOTS), java.util.Map.entry("shaker loop", Stretch.DRUM_LOOPS));
+
+    /** Stretch.byName: stems and long unnamed files are told before any decode, everything else by its audio. */
+    static void stretchNames() {
+        check(Stretch.byName("/M/Song/drums.wav", 200, "stem name with siblings") == Stretch.STEMS, "stem -> Stems");
+        check(Stretch.byName("/M/Kit/Stems/Lead.wav", 12.8, "stems folder") == Stretch.STEMS, "short kit stem -> Stems");
+        check(Stretch.byName("/M/Artist - Track.wav", 240, null) == Stretch.SONGS, "full mix -> Songs");
+        check(Stretch.byName("/M/Acapella 128.wav", Stems.LOOP_MAX_S, null) == Stretch.SONGS, "long acapella -> Songs");
+        check(Stretch.byName("/M/Bass Loop 174.wav", 90, null) == Stretch.UNKNOWN, "long file named loop: by audio");
+        check(Stretch.byName("/M/break_1.wav", 40, null) == Stretch.UNKNOWN, "40 s break: by audio");
+        check(Stretch.byName("/M/Kick.wav", 0.4, null) == Stretch.UNKNOWN, "one-shot: by audio");
+        check(Stretch.byName(null, 300, null) == Stretch.UNKNOWN, "no file: by audio");
+        check(Stretch.MODES[Stretch.DEFAULTS[Stretch.DRUM_LOOPS]].equals("Slice") && Stretch.MODES[Stretch.DEFAULTS[Stretch.ONESHOTS]].equals("RAW")
+                && Stretch.MODES[Stretch.DEFAULTS[Stretch.SONGS]].equals("Elastique Pro") && Stretch.MODES[Stretch.DEFAULTS[Stretch.STEMS]].equals("Elastique Pro")
+                && Stretch.MODES[Stretch.DEFAULTS[Stretch.MELODIC_LOOPS]].equals("Elastique Pro") && Stretch.DEFAULTS.length == Stretch.TYPES.length, "stretch defaults");
     }
 
     /** A sung note: 8 harmonics gliding from f0 to f1 Hz, 5 Hz vibrato, 60 ms attack, 150 ms release (no hit). */

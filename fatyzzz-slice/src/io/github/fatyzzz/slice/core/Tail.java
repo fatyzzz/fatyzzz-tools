@@ -80,6 +80,7 @@ public final class Tail {
 
     static final double LOOP_HITS = 4, LOOP_SEC = 2.4, LONG_SEC = 6, LOW_SHARE = 0.10, LOW_T60 = 0.5, HIGH_T60 = 1.5;
     static final double SHORT_LOOP_HITS = 8, SHORT_LOOP_SEC = 1.5; // a one-bar drum loop or fill
+    static final double SHORT_VOX_SEC = 1.3; // a bar at 180 BPM; vocal one-shots run to 1.25 s
     static final double BASS_SHARE = 0.25, HIT_RATE = 2.0, PUNCH = 10, SPARSE_RATE = 0.5, SPARSE_PUNCH = 14, LOW_RISE = 12;
     static final double LOW_HELD = 0.5, NOTE_HELD = 0.6, LONG_SHOT = 1.0;
     static final double ONE_NOTE = 0.7, SOFT_VOICED = 0.6, SOFT_PUNCH = 8;
@@ -92,7 +93,8 @@ public final class Tail {
      * bright hits (the same on the signal's first difference, which weighs the top end: a stab's attack over a held
      * bass line that keeps the full-band level flat).
      */
-    public record Features(double dur, int hits, double lowShare, double t60, int brightHits, double punch, double held, double rise, double voiced, double mode, double midHarm) {
+    public record Features(double dur, int hits, double lowShare, double t60, int brightHits, double punch, double held, double rise, double voiced, double mode, double midHarm,
+                           int syllables, double endDb) {
         public boolean loop() {
             return hits >= LOOP_HITS && dur >= LOOP_SEC || dur >= LONG_SEC || hits >= SHORT_LOOP_HITS && dur >= SHORT_LOOP_SEC;
         }
@@ -105,6 +107,36 @@ public final class Tail {
         /** Dense soft hits with no pitch, even in the formant band: brushes, shakers, a lo-fi or filtered drum loop. */
         public boolean noisyGroove() {
             return Math.max(hits, brightHits) / dur >= GROOVE_RATE && punch >= GROOVE_PUNCH && voiced < GROOVE_VOICED && midHarm < GROOVE_MID_HARM;
+        }
+
+        /**
+         * A short loop Tail's loop() misses (a 1 or 2 bar vocal or melodic phrase, under 6 s, too few hits): 1.3 s or
+         * more, voiced (40% of frames or more), little low end, held (sounding 40% of its length), two or more
+         * syllables or hits, and still sounding at its end (last 150 ms within 25 dB of the top), unlike a hit
+         * decaying away. Stretch only (Tail keeps its pick). On the corpus: 112 of the 231 short vocal loop cuts that
+         * were one-shots, no vocal or fx one-shot, 0 of 684 drum one-shots (still 0 with every threshold loosened by about 10%).
+         */
+        public boolean shortLoop() {
+            return !loop() && dur >= SHORT_VOX_SEC && voiced >= 0.4 && lowShare < 0.3 && held >= 0.4 * dur
+                    && Math.max(syllables, Math.max(hits, brightHits)) >= 2 && endDb >= -25;
+        }
+
+        /** A loop Tail Auto gives DRUM_LOOP and Stretch Auto calls DRUMS (one rule for both). */
+        public boolean drumLoop() {
+            return loop() && (clearHits() || noisyGroove());
+        }
+
+        /**
+         * A drum loop by its hits that is played notes: plucked bass, stabs, piano, guitar. Tail keeps DRUM_LOOP for these
+         * (Beats+ suits any loop with clear hits); Stretch sends them to MELODIC (Elastique Pro), as Slice would chop
+         * the notes. A fixed logistic score over the features: pitched (voiced, varying pitch) and held notes against
+         * punch, rate, low body and steep rises; fitted on the tune half of the corpus's drum-loop picks
+         * (held-out half: 155 of 224 melodic loops back, 43 of 591 drum loops lost).
+         */
+        public boolean pitched() {
+            double rate = Math.max(hits, brightHits) / dur;
+            return 0.39 - 0.123 * punch + 4.36 * voiced + 0.34 * mode - 1.35 * midHarm - 1.92 * lowShare + 2.41 * held / dur
+                    - 0.305 * Math.log(1 + rise) - 1.05 * Math.log(Math.max(rate, 1e-3)) + 2.86 * voiced * (1 - mode) > 0;
         }
 
         public boolean clearHits() {
@@ -151,7 +183,39 @@ public final class Tail {
         double t60 = Math.max(t60(e, pk, end), t60(e, hit, end));
         double[] tn = tonal(a.mono, a.sr, false), tm = tonal(a.mono, a.sr, true);
         return new Features(a.mono.length / (double) a.sr, on.size(), low / all, t60, hits(denv, dpeak).size(), Math.max(punch(d), punch(e)), held(env, peak), rise(env, on),
-                tn[1], tn[2], tm[0]);
+                tn[1], tn[2], tm[0], syllables(env, peak), endDb(env, peak));
+    }
+
+    /**
+     * Syllables: peaks of the envelope smoothed over 60 ms that rise 6 dB out of the dip before them and fall 6 dB after
+     * (the last one may hold to the end), within 20 dB of the top. A sung syllable rises too softly for hits.
+     */
+    static int syllables(double[] env, double peak) {
+        int c = 0;
+        double lo = Double.MAX_VALUE, hi = 0;
+        boolean up = false;
+        for (int i = 0; i < env.length; i++) {
+            double v = 0;
+            int k = 0;
+            for (int j = Math.max(0, i - 6); j <= Math.min(env.length - 1, i + 6); j++, k++) v += env[j];
+            v /= k;
+            if (!up) {
+                lo = Math.min(lo, v);
+                if (v >= 2 * lo && v >= 0.1 * peak) { up = true; hi = v; }
+            } else {
+                hi = Math.max(hi, v);
+                if (v <= hi / 2) { c++; up = false; lo = v; }
+            }
+        }
+        return up ? c + 1 : c;
+    }
+
+    /** The level of the last 150 ms before the final 20 ms (a short fade), over the top (dB): a loop cut at its bar line still sounds there. */
+    static double endDb(double[] env, double peak) {
+        int to = Math.max(1, env.length - 4), from = Math.max(0, to - 30);
+        double s = 0;
+        for (int i = from; i < to; i++) s += env[i] * env[i];
+        return 10 * Math.log10(s / (to - from) / (peak * peak) + 1e-12);
     }
 
     /**
@@ -273,10 +337,14 @@ public final class Tail {
 
     /** NONE, GRAIN, PINGPONG or BEATS_PLUS; UNKNOWN for a silent file. */
     public static int pick(Lf a) {
-        Features f = features(a);
+        return pick(features(a));
+    }
+
+    /** pick on features already taken (Stretch shares them); UNKNOWN for null. */
+    public static int pick(Features f) {
         if (f == null) return UNKNOWN;
         if (f.loop()) {
-            if (f.clearHits() || f.noisyGroove()) return DRUM_LOOP;
+            if (f.drumLoop()) return DRUM_LOOP;
             return f.lowShare >= BASS_SHARE ? PINGPONG : GRAIN; // a held bass line: Ping-pong keeps the sub's phase
         }
         // an 808 holds its note, a kick decays; a kick left long (1 s+) that rings has a tail worth keeping

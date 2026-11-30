@@ -42,11 +42,40 @@ final class ImportStep {
         poll(a, 0);
     }
 
+    /** Run once the event is placed and its step known (UI thread); never when that isn't found within the polls. */
+    private static final Map<poA, Runnable> ON_PLACED = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** watch, then placed on the UI thread once a is placed (Tempo changes: Project tempo waits for the placed event). */
+    static void watch(poA a, Runnable placed) {
+        if (a == null) return;
+        ON_PLACED.put(a, placed);
+        boolean known = STEPS.get(a) != null;
+        watch(a);
+        if (known) drf.EO().asyncExec(() -> fire(a));
+    }
+
+    private static void fire(poA a) {
+        Runnable r = ON_PLACED.remove(a);
+        if (r == null) return;
+        try {
+            r.run();
+        } catch (Throwable t) {
+            Hooks.MOD.log("tempo: a change after placing an event failed", t);
+        }
+    }
+
     private static void poll(poA a, int n) {
         drf.EO().asyncExec(() -> {
-            if (STEPS.get(a) != null || capture(a) != null) return;
+            if (STEPS.get(a) != null || capture(a) != null) {
+                fire(a);
+                return;
+            }
             if (n < POLL_N) TIMER.schedule(() -> poll(a, n + 1), POLL_MS, TimeUnit.MILLISECONDS);
-            else STEPS.remove(a); // gave up: a late change gets its own step (append must not take a later step)
+            else { // gave up: a late change gets its own step (append must not take a later step)
+                STEPS.remove(a);
+                if (a.waj() != null) fire(a); // placed, step not found: the change gets a step of its own
+                else ON_PLACED.remove(a);
+            }
         });
     }
 

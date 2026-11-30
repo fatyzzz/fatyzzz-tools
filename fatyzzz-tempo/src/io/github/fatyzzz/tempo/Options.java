@@ -7,7 +7,7 @@ import bml.preferences.Preferences;
 import bml.preferences.Section;
 import io.github.fatyzzz.tempo.core.Tempo;
 
-/** Settings > Mods > fatyzzz Tempo. */
+/** Settings > Mods > fatyzzz Tempo; Tempo changes in Settings > Behavior > Audio import. */
 public final class Options implements PreferenceProvider {
     static final String MOD_ID = "fatyzzz-tempo";
     private static final bml.api.Settings STORE = Bml.mod(MOD_ID).settings();
@@ -18,9 +18,12 @@ public final class Options implements PreferenceProvider {
     private static volatile boolean useName = STORE.getBoolean("use_name", DEF.useName);
     private static volatile int min = clamp(STORE.getInt("min", (int) DEF.lo), 40, 150);
     private static volatile int max = clamp(STORE.getInt("max", (int) DEF.hi), 80, 300);
-    static final String[] TEMPO_CHANGES = {"Off", "Warp markers"};
-    /** Off: one tempo, the first section's, for files with tempo changes; Warp markers: the whole map (MapHooks). */
-    private static volatile int tempoChanges = clamp(STORE.getInt("tempo_changes", 0), 0, 1);
+    static final String[] TEMPO_CHANGES = {"Off", "Warp markers", "Project tempo"};
+    /**
+     * Off: one tempo, the first section's, for files with tempo changes; Warp markers: the whole map; Project tempo: the
+     * whole map and the project's tempo follows it, so the audio isn't stretched (MapHooks, Project).
+     */
+    private static volatile int tempoChanges = clamp(STORE.getInt("tempo_changes", 0), 0, 2);
 
     private static int clamp(double v, int lo, int hi) {
         return (int) Math.max(lo, Math.min(hi, Math.round(v)));
@@ -30,7 +33,7 @@ public final class Options implements PreferenceProvider {
         return takeover;
     }
 
-    /** 0 Off, 1 Warp markers. */
+    /** 0 Off, 1 Warp markers, 2 Project tempo. */
     static int tempoChanges() {
         return tempoChanges;
     }
@@ -56,7 +59,8 @@ public final class Options implements PreferenceProvider {
                 .value(() -> (double) max, v -> { max = clamp(v, 80, 300); STORE.putInt("max", max); });
         p.checkbox("snap", "Snap to whole BPM").in(s).value(() -> snap, v -> { snap = v; STORE.putBoolean("snap", v); });
         p.checkbox("use_name", "Use tempo in file name").in(s).value(() -> useName, v -> { useName = v; STORE.putBoolean("use_name", v); });
-        p.choice("tempo_changes", "Tempo changes", TEMPO_CHANGES).in(s)
-                .value(() -> tempoChanges, v -> { tempoChanges = clamp(v, 0, 1); STORE.putInt("tempo_changes", tempoChanges); });
+        // next to Bitwig's own import settings (below its rows); same key, so the value stays where it was
+        p.choice("tempo_changes", "fatyzzz Tempo changes", TEMPO_CHANGES).in(Section.of("behaviour/audio-import"))
+                .value(() -> tempoChanges, v -> { tempoChanges = clamp(v, 0, 2); STORE.putInt("tempo_changes", tempoChanges); });
     }
 }

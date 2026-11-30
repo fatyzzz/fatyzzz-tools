@@ -4,14 +4,16 @@ import bitwig.obf.Fyy; // grain size: sCA large (with Ping-pong: the Beats+ mark
 import bitwig.obf.Nr3; // an audio event's content: xDy() slice tail, Gef(kOT) set it (what the Inspector's Tail menu calls), Gef(Fyy) grain size
 import bitwig.obf.drf; // EO().asyncExec: Bitwig's UI thread
 import bitwig.obf.ffm; // the sample file being inserted: beI() its path, sCA() its loaded sample
-import bitwig.obf.j2X; // stretch mode: beI = RAW, unz = Slice, ymo = Elastique Pro
+import bitwig.obf.j2X; // stretch mode: beI RAW, Gef Stretch, sCA Stretch HD, BBg Repitch, unz Slice, ymo Elastique Pro, scr Elastique, wGt Elastique Eco
 import bitwig.obf.kOT; // slice tail: beI none, Gef grain, sCA pingpong (Bitwig's default for new content)
+import bitwig.obf.XAe; // beI(D,false): Settings > Behavior > Import / processing stretch mode
 import bitwig.obf.poA; // an audio event
 import com.bitwig.base.io.Lpf; // a path: beI() the file, MgQ() the entry inside it ("" for a plain file)
 import com.bitwig.flt.document.core.iface.bMt;
 import com.bitwig.ramona.core.dEy;
 import com.bitwig.ramona.core.ytz;
 import io.github.fatyzzz.slice.core.Stems;
+import io.github.fatyzzz.slice.core.Stretch;
 import io.github.fatyzzz.slice.core.Tail;
 import java.io.File;
 import java.util.ArrayList;
@@ -55,6 +57,33 @@ final class NewTail {
         c.Gef(KOT[t]);
     }
 
+    /** Bitwig's j2X per Stretch.MODES entry; null = Bitwig default (leave the event's mode). */
+    private static final j2X[] J2X = {null, j2X.beI, j2X.BBg, j2X.unz, j2X.Gef, j2X.sCA, j2X.scr, j2X.ymo, j2X.wGt};
+
+    /**
+     * Stretch mode for new audio: the mode the settings give this type, or null to leave the event as Bitwig made it
+     * (setting Off, type unknown, "Bitwig default", or a mode Bitwig chose itself rather than from the import
+     * preference: a caller's explicit mode or RAW for an import kind that never stretches; XAe.beI is the preference).
+     */
+    static j2X stretchFor(poA a, int type) {
+        if (!Options.stretch || type < 0) return null;
+        j2X m = J2X[Options.stretchModes[type]];
+        return m == null || a.jTs() != XAe.beI(0, false) ? null : m;
+    }
+
+    /** Sets the mode stretchFor picked; logs. */
+    private static void stretch(poA a, int type, File f, String how) {
+        j2X m = stretchFor(a, type), was = a.jTs();
+        if (m != null && m != was) a.beI(m);
+        if (Options.debugLog || m != null && m != was) SliceHooks.LOG.log("Stretch for new audio: " + (type < 0 ? "no type" : Stretch.TYPES[type]) + " (" + how + ") -> "
+                + (m == null ? "Bitwig's kept" : name(m) + (m == was ? " (already)" : ", was " + name(was))) + " for " + f);
+    }
+
+    private static String name(j2X m) {
+        for (int i = 1; i < J2X.length; i++) if (J2X[i] == m) return Stretch.MODES[i];
+        return String.valueOf(m);
+    }
+
     /** Import thread (UI), right after Bitwig made the event (SliceHooks.created). */
     static void apply(poA a, ffm src) throws Exception {
         Nr3 c = a.p1J();
@@ -62,38 +91,63 @@ final class NewTail {
         Lpf p = src == null ? null : src.beI();
         String inner = p == null ? null : p.MgQ();
         File f = p != null && (inner == null || inner.isEmpty()) ? p.beI() : null;
-        if (Options.newTail != Options.TAIL_AUTO) {
+        boolean autoTail = Options.newTail == Options.TAIL_AUTO;
+        if (!autoTail && Options.newTail != 0) {
             int t = Options.fixedTail(Options.newTail);
             set(c, t);
             if (Options.debugLog) SliceHooks.LOG.log("Slice tail for new audio: " + Tail.NAMES[t] + " (setting) for " + c);
-            return;
         }
         String stem = Stems.reason(f);
-        if (stem != null) { // no Beats+/Grain on a stem: Bitwig's tail stays, a warped stem plays in Elastique Pro
+        if (Options.stretch && f != null) {
+            int byName = Stretch.byName(f.getPath(), seconds(src), stem);
+            if (byName != Stretch.UNKNOWN) {
+                stretch(a, byName, f, stem != null ? stem : "60 s or longer, not named a loop");
+                if (stem == null && autoTail) tailJob(a, c, f, src, false); // a song: Bitwig's mode decided, the tail still by its audio
+                return; // a stem: Bitwig's tail stays (no Beats+/Grain on a whole song part)
+            }
+        } else if (stem != null && autoTail) { // Stretch off: as before, a warped stem plays in Elastique Pro, tail left as Bitwig's
             j2X was = a.jTs();
             if (was != j2X.beI && was != j2X.ymo) a.beI(j2X.ymo);
-            SliceHooks.LOG.log("Auto: stem (" + stem + ") -> Elastique Pro" + (was == j2X.beI ? " when warped, RAW kept" : ", was " + (was == j2X.unz ? "Slice" : String.valueOf(was)))
+            SliceHooks.LOG.log("Auto: stem (" + stem + ") -> Elastique Pro" + (was == j2X.beI ? " when warped, RAW kept" : ", was " + name(was))
                     + ", tail left as Bitwig's, for " + f);
             return;
         }
-        CompletableFuture<Integer> job = f != null ? SliceAudio.tail(f, src.sCA()) : SliceAudio.tail(a);
+        if (autoTail || Options.stretch) tailJob(a, c, f, src, Options.stretch);
+    }
+
+    /** Decode and classify (SliceAudio), then the Auto tail (if the setting is Auto) and the stretch type (if wanted). */
+    private static void tailJob(poA a, Nr3 c, File f, ffm src, boolean wantType) throws Exception {
+        CompletableFuture<SliceAudio.Pick> job = f != null ? SliceAudio.tail(f, src.sCA()) : SliceAudio.tail(a);
         if (job == null) {
-            if (Options.debugLog) SliceHooks.LOG.log("Slice tail for new audio (Auto): no file, Bitwig's default kept (" + p + ")");
+            if (Options.debugLog) SliceHooks.LOG.log("Slice tail for new audio (Auto): no file, Bitwig's defaults kept (" + f + ")");
             return;
         }
+        boolean autoTail = Options.newTail == Options.TAIL_AUTO;
         kOT stock = c.xDy();
-        int k;
+        j2X mode = a.jTs();
+        SliceAudio.Pick k;
         try {
             k = job.get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             List<poA> targets = new ArrayList<>(List.of(a));
             PENDING.put(a, targets);
             ImportStep.watch(a);
-            job.whenComplete((v, x) -> drf.EO().asyncExec(() -> late(targets, stock, v == null ? Tail.UNKNOWN : v, f)));
+            job.whenComplete((v, x) -> drf.EO().asyncExec(() -> late(targets, stock, mode, v == null ? SliceAudio.Pick.NONE : v, f, autoTail, wantType)));
             return;
         }
-        log(k, c, f);
-        if (k >= 0) set(c, k);
+        if (wantType) stretch(a, k.type(), f, "audio");
+        if (!autoTail) return;
+        log(k.tail(), c, f);
+        if (k.tail() >= 0) set(c, k.tail());
+    }
+
+    /** The file's seconds from Bitwig's loaded sample; 0 when unknown (then only names and folders tell a stem). */
+    private static double seconds(ffm src) {
+        try {
+            return src == null || src.sCA() == null ? 0 : src.sCA().Gef();
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /** Events whose pick is still running -> that event and its copies (one shared list); emptied by late. */
@@ -110,11 +164,27 @@ final class NewTail {
     }
 
     /** UI thread, after the decode and classification finished late: the event and its copies that still exist. */
-    private static void late(List<poA> targets, kOT stock, int k, File f) {
+    private static void late(List<poA> targets, kOT stock, j2X mode, SliceAudio.Pick k, File f, boolean autoTail, boolean wantType) {
         for (poA a : targets) PENDING.remove(a);
         for (poA a : targets) {
             Nr3 c = a.p1J();
-            if (c != null) late(a, c, stock, k, f);
+            if (c == null) continue;
+            if (wantType) lateStretch(a, c, mode, k.type(), f); // first: stretchFor compares the mode the import gave
+            if (autoTail) late(a, c, stock, k.tail(), f);
+        }
+    }
+
+    /** The stretch type found late; set only while the event keeps the mode it was made with (else the user chose one). */
+    private static void lateStretch(poA a, Nr3 c, j2X mode, int type, File f) {
+        try {
+            j2X m = stretchFor(a, type);
+            if (a.jTs() != mode || m == null || m == mode) {
+                if (Options.debugLog) SliceHooks.LOG.log("Stretch for new audio (late): " + (type < 0 ? "no type" : Stretch.TYPES[type]) + ", mode left for " + f);
+                return;
+            }
+            write(a, c, () -> stretch(a, type, f, "audio, late"));
+        } catch (Throwable t) {
+            SliceHooks.LOG.log("Stretch for new audio failed, Bitwig's mode kept", t);
         }
     }
 
@@ -122,20 +192,25 @@ final class NewTail {
         try {
             log(k, c, f);
             if (k < 0 || (k != Tail.BEATS_PLUS && KOT[k] == stock) || c.xDy() != stock) return; // chosen by hand
-            if (c.waj() == null) { // not in a project (waj = its document): not placed yet (multi-file insert, drag preview) or deleted
-                set(c, k); // as at creation: part of the insert's (or, through the copy, the drop's) undo step
-                return;
-            }
-            if (ImportStep.append(a, () -> set(c, k))) return; // the import's undo step, while it is the latest
-            if (c.BBg(bMt.class) instanceof bMt doc) doc.FCy();
-            if (!c.beI("Slice Tail for New Audio", new dEy[0])) return;
-            try {
-                set(c, k);
-            } finally {
-                c.xgz();
-            }
+            write(a, c, () -> set(c, k));
         } catch (Throwable t) {
             SliceHooks.LOG.log("Slice tail for new audio failed, Bitwig's default kept", t);
+        }
+    }
+
+    /** A late change: with the event if it isn't placed yet, else in the import's undo step while it's the latest, else its own. */
+    private static void write(poA a, Nr3 c, Runnable w) {
+        if (c.waj() == null) { // not in a project (waj = its document): not placed yet (multi-file insert, drag preview) or deleted
+            w.run(); // as at creation: part of the insert's (or, through the copy, the drop's) undo step
+            return;
+        }
+        if (ImportStep.append(a, w)) return; // the import's undo step, while it is the latest
+        if (c.BBg(bMt.class) instanceof bMt doc) doc.FCy();
+        if (!c.beI("Slice Tail for New Audio", new dEy[0])) return;
+        try {
+            w.run();
+        } finally {
+            c.xgz();
         }
     }
 

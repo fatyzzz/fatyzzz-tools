@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+- New *Tempo changes: Project tempo*: the project's tempo follows a song with tempo changes (warp markers on the event, tempo automation written from them), so the audio plays unstretched on the song's own grid.
+- New *Set Project Tempo from Track* in the right-click menu of audio events: writes the project tempo from the selected event in one undo step, also after a restart (the song is analysed on demand when it was never mapped).
+- *Tempo changes* moved to Settings > Behavior > Audio import.
+- Section tempos are whole BPM when the beats fit, so a 125 song reads 125.00, not 125.01. A real 124.6 stays.
+- Ramps between sections follow one smooth tempo curve, so their beats sit closer to the grid.
+- Fixed: a dropped song sometimes lost its warp markers when the event wasn't placed yet.
+
 ## 0.1.2
 
 - Files with tempo changes get the first section's tempo when *Tempo changes* is Off, so the start lines up with the project grid.

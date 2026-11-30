@@ -24,9 +24,9 @@ Each release also has one ZIP per mod, `<mod-id>-<version>.zip`, the same file f
 | [Piano Roll: fatyzzz Quantize](fatyzzz-quantize/) | 0.1.0 | Note quantize that keeps lengths, with strength, swing, catch window, more grids and a live preview. |
 | [Audio Editor: fatyzzz Audio Quantize](fatyzzz-audio-quantize/) | 0.1.1 | Onset quantize that moves only the strong hits, phase-locked across tracks; Extract Groove from Audio. |
 | [Audio Editor: fatyzzz Transients](fatyzzz-transients/) | 0.1.0 | Tunable onset detector used by onset markers, slicing and audio quantize. |
-| [Audio Editor: fatyzzz Tempo](fatyzzz-tempo/) | 0.1.2 | Whole-BPM tempo detection for loops, from tags, file and folder names or onsets; tempo maps and optional warp markers for songs with tempo changes. |
+| [Audio Editor: fatyzzz Tempo](fatyzzz-tempo/) | 0.1.3 | Whole-BPM tempo detection for loops, from tags, file and folder names or onsets; tempo maps for songs with tempo changes, as warp markers or as the project's tempo (Set Project Tempo from Track). |
 | [Audio Editor: fatyzzz Trim](fatyzzz-trim/) | 0.1.2 | Removes the MP3/AAC encoder gap on import; Trim Silence actions. |
-| [Audio Editor: fatyzzz Slice](fatyzzz-slice/) | 0.1.2 | Click-free slice joins, a per-slice Transient Envelope and Slice to Events with Fades. |
+| [Audio Editor: fatyzzz Slice](fatyzzz-slice/) | 0.1.3 | Click-free slice joins, a per-slice Transient Envelope, Slice to Events with Fades, and a stretch mode for new audio by sound type. |
 | [Audio Editor: fatyzzz Beats+ Slice](fatyzzz-engine/) | 0.1.2 | Experimental: a Beats+ tail for slowed-down Slice mode. macOS Apple Silicon and Windows x64 tested live; Linux x64 hooks in, audio not verified; Intel Mac included, untested. |
 | [Arranger: fatyzzz Default Track](fatyzzz-default-track/) | 0.1.2 | Experimental: new empty tracks get the track preset you chose, colored like their group or the track above. |
 | [Interface: fatyzzz Trackpad](fatyzzz-trackpad/) | 0.1.0 | Scroll on the Mac trackpad to change knobs, faders and number fields; Option + pinch zooms vertically. macOS only. |

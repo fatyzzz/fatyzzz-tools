@@ -420,6 +420,8 @@ public final class Hooks {
                     : Math.abs(r.bpm() - l.bitwig()) <= 0.0005 ? "same tempo" : "tempo or stretch changed since the import") + "), " + what;
         MZX w = a.Ml2();
         double s = a.odI(), end = a.oHY();
+        Project.Place at = t == Tempo.Target.LIVE ? Project.place(a) : null; // its clip follows the new length
+        double was = a.oiY() - a.ie();
         w.beI(l.sample().Gef(r.bpm()));
         double start = aoP.beI(w.Gef(s));
         a.CKj(start);
@@ -427,6 +429,7 @@ public final class Hooks {
         poA next = a.iMb(false);
         if (next != null) len = Math.min(len, next.ie() - a.ie());
         a.Bqk(len);
+        Project.fit(at, was, len);
         return "event tempo set, " + what + ", source " + r.source() + (t == Tempo.Target.UNPLACED ? ", before the event was placed" : "");
     }
 
@@ -503,6 +506,22 @@ public final class Hooks {
      * javax.sound/ffmpeg). Reflection on purpose: transients' finished
      * helper.jar has its Bitwig names rewritten (bare anN), so tempo can't compile against its signatures.
      */
+    /** Bitwig's decoder for an audio event's sample ref (fRJ, poA.GKF()), or null (javax/ffmpeg then). UI thread. */
+    static AudioDecoder.Source refDecoder(Object ref) {
+        if (ref == null) return null;
+        try {
+            for (Method m : Class.forName("io.github.fatyzzz.transients.BitwigDecoder").getDeclaredMethods()) {
+                if (m.getName().equals("of") && m.getParameterCount() == 1 && m.getParameterTypes()[0].isInstance(ref)) {
+                    m.setAccessible(true);
+                    return (AudioDecoder.Source) m.invoke(null, ref);
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            MOD.log("can't reach fatyzzz Transients' Bitwig decoder, decoding with javax/ffmpeg: " + e);
+        }
+        return null;
+    }
+
     static AudioDecoder.Source bitwigDecoder(anN sample) {
         try {
             Method m = decoderOf;

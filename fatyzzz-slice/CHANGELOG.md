@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- New *fatyzzz stretch for new audio* (Settings > Behavior > Defaults): new audio gets a stretch mode by sound type. Drum loops Slice, melodic loops and vocals Elastique Pro, one-shots RAW, songs and stems Elastique Pro, each changeable.
+- Short vocal loops of 1 or 2 bars without a tempo in the name count as loops, not one-shots.
+
 ## 0.1.2
 
 - A tail pick that arrives late now goes into the import's undo step.

@@ -6,6 +6,7 @@ import com.bitwig.flt.document.core.master.fRJ; // an event's sample ref: tWW() 
 import com.bitwig.samplefile.Mlq;
 import com.bitwig.samplefile.YEs; // native frame reader: MgQ() channels, BBg() rate, Gef() length known, sCA() frames, Gef(float[],int) read
 import io.github.fatyzzz.slice.core.Lf;
+import io.github.fatyzzz.slice.core.Stretch;
 import io.github.fatyzzz.slice.core.Tail;
 import java.io.File;
 import java.lang.ref.SoftReference;
@@ -30,7 +31,7 @@ final class SliceAudio {
     private static final int MAX_FRAMES = 48000 * 60 * 10;
     private static final Map<String, SoftReference<Lf>> DONE = new ConcurrentHashMap<>();
     private static final Map<String, CompletableFuture<Lf>> BUSY = new ConcurrentHashMap<>();
-    private static final Map<String, Integer> TAILS = new ConcurrentHashMap<>(); // Auto tail per file, a few bytes each
+    private static final Map<String, Pick> TAILS = new ConcurrentHashMap<>(); // Auto picks per file, a few bytes each
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "fatyzzz-slice-audio");
         t.setDaemon(true);
@@ -62,31 +63,37 @@ final class SliceAudio {
         return job(f, ref == null ? null : ref.JTf());
     }
 
-    /** The Auto tail of the event's file (Tail.pick, Tail.UNKNOWN when unreadable); null without a file. */
-    static CompletableFuture<Integer> tail(poA ev) {
+    /** The Auto tail and stretch type of a file, from one look at its features (Tail.pick, Stretch.type). */
+    record Pick(int tail, int type) {
+        static final Pick NONE = new Pick(Tail.UNKNOWN, Stretch.UNKNOWN);
+    }
+
+    /** The Auto picks of the event's file (UNKNOWN when unreadable); null without a file. */
+    static CompletableFuture<Pick> tail(poA ev) {
         fRJ ref = ev.GKF();
         return tail(ref == null ? null : ref.tWW(), ref == null ? null : ref.JTf());
     }
 
     /**
-     * The Auto tail of f, classified on POOL after its decode (the pitch analysis takes tens of ms on a long file, so
+     * The Auto picks of f, classified on POOL after its decode (the pitch analysis takes tens of ms on a long file, so
      * never on the UI thread) and kept per file; null when f isn't a file.
      */
-    static CompletableFuture<Integer> tail(File f, anN sample) {
+    static CompletableFuture<Pick> tail(File f, anN sample) {
         CompletableFuture<Lf> job = job(f, sample);
         if (job == null) return null;
         String key = key(f);
-        Integer t = TAILS.get(key);
+        Pick t = TAILS.get(key);
         if (t != null) return CompletableFuture.completedFuture(t);
         return job.thenApplyAsync(lf -> {
             // shortcut: no pick for files the decode can't read at import (an MP3 whose sample Bitwig hasn't loaded yet); retry later if that's common
-            if (lf == null) return Tail.UNKNOWN;
-            int p;
+            if (lf == null) return Pick.NONE;
+            Pick p;
             try {
-                p = Tail.pick(lf);
+                Tail.Features x = Tail.features(lf);
+                p = new Pick(Tail.pick(x), Stretch.type(x));
             } catch (Throwable x) {
                 SliceHooks.LOG.log("Slice: Auto tail analysis failed for " + f + ", Bitwig's default kept: " + x);
-                return Tail.UNKNOWN;
+                return Pick.NONE;
             }
             TAILS.put(key, p);
             return p;

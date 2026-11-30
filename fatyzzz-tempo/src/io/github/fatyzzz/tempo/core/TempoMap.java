@@ -14,8 +14,9 @@ import java.util.Locale;
  * WIN_S windows every HOP_S (onset phase coherence, one octave-consistent path through all windows), split into stable
  * sections (at least MIN_BARS bars within +-STABLE) joined by ramps or jumps, or flagged as drifting ("variable").
  * For a file with tempo changes it gives warp markers (content beat, seconds): each section is one straight line fitted
- * to its beats, the joins have one marker per beat, and beats are counted on across the joins, so every beat of the
- * file lands on a whole beat of the event's grid. No Bitwig types.
+ * to its beats, a jump has a marker per beat, a ramp's beats come from one smooth monotonic tempo curve fitted to its
+ * onsets (fitRamp: no wobble, never past the two sections' tempos; a marker per beat where the tempo moves), and beats
+ * are counted on across the joins, so every beat of the file lands on a whole beat of the event's grid. No Bitwig types.
  */
 public final class TempoMap {
     private TempoMap() {}
@@ -385,7 +386,7 @@ public final class TempoMap {
         for (int[] r : runs) {
             double from = Math.max(0, center(r[0]) - HOP_S / 2 - (r[0] == 0 ? WIN_S / 2 - HOP_S / 2 : 0));
             double to = Math.min(dur, center(r[1]) + HOP_S / 2 + (r[1] == v.length - 1 ? WIN_S / 2 - HOP_S / 2 : 0));
-            fits.add(fit(t, s, median(v, r[0], r[1]), from, to));
+            fits.add(snap(t, s, fit(t, s, median(v, r[0], r[1]), from, to)));
         }
         for (int k = 0; k < fits.size(); k++) { // real extents, up to the neighbours (the next one's middle until it's done)
             double lim0 = k == 0 ? 0 : fits.get(k - 1).to();
@@ -407,11 +408,14 @@ public final class TempoMap {
             if (start != b.from()) start = b.beatAt(start, 0);
             double[] beats = join(t, s, end, start, a.bpm(), b.bpm());
             beats = pick(beats, a.bpm(), b.bpm(), integral(v, end, start, a.bpm(), b.bpm()));
-            for (int i = 1; i < beats.length - 1; i++) mk.add(new double[] {pos + i, beats[i]});
-            pos += beats.length - 1;
-            mk.add(new double[] {pos, start});
             int n = beats.length - 1;
-            joins.add(n <= 2 ? "jump" : monotonic(v, a, b) ? "ramp" : "change");
+            String join = n <= 2 ? "jump" : monotonic(v, a, b) ? "ramp" : "change";
+            Ramp fit = join.equals("ramp") && smoothRamps ? fitRamp(t, s, end, start, a.bpm(), b.bpm(), n) : null;
+            if (fit != null) beats = fit.beats();
+            for (int i = 1; i < n; i++) if (fit == null || !fit.held(i)) mk.add(new double[] {pos + i, beats[i]});
+            pos += n;
+            mk.add(new double[] {pos, start});
+            joins.add(join);
             double e = b.to();
             if (e > start) {
                 pos += Math.round((e - start) / b.period());
@@ -470,6 +474,41 @@ public final class TempoMap {
             p = slope;
         }
         return new Fit(60 / p, phase, from, to);
+    }
+
+    /** snap: the rounded tempo may put the section's beats this much further off (RMS, seconds); off for a before/after check. */
+    static final double SNAP_S = 0.001;
+    static boolean snapSections = true;
+
+    /**
+     * A section's tempo as a whole BPM, or a half when that fits clearly better, when its beats fit it about as well as
+     * the measured one: the same onsets (those on the measured grid) with the rounded tempo and its own best phase are
+     * within SNAP_S RMS of the measured fit. A real 124.6 drifts a beat's tenth within a minute and stays.
+     */
+    static Fit snap(double[] t, double[] s, Fit f) {
+        if (!snapSections) return f;
+        double p = f.period();
+        List<double[]> on = new ArrayList<>(); // {beat, time, weight}
+        for (int i = lower(t, f.from()); i < lower(t, f.to()); i++) {
+            double k = Math.round((t[i] - f.phase()) / p);
+            if (Math.abs(t[i] - f.phase() - k * p) <= 0.06 * p) on.add(new double[] {k, t[i], s[i]});
+        }
+        if (on.size() < 16) return f;
+        double whole = Math.rint(f.bpm()), half = Math.rint(2 * f.bpm()) / 2;
+        double[] m = residual(on, p), w = residual(on, 60 / whole), h = half != whole ? residual(on, 60 / half) : null;
+        if (h != null && h[0] <= m[0] + SNAP_S && h[0] < w[0] - SNAP_S) return new Fit(half, h[1], f.from(), f.to());
+        if (w[0] <= m[0] + SNAP_S) return new Fit(whole, w[1], f.from(), f.to());
+        return f;
+    }
+
+    /** {weighted RMS, phase (time of beat 0)}: onsets {beat k, time, weight} from the beats phase + k * p at their best phase. */
+    private static double[] residual(List<double[]> on, double p) {
+        double sw = 0, sp = 0, e = 0;
+        double t0 = on.get(0)[1] - on.get(0)[0] * p; // only for precision: offsets stay small
+        for (double[] o : on) { sw += o[2]; sp += o[2] * (o[1] - o[0] * p - t0); }
+        double ph = sp / sw;
+        for (double[] o : on) { double d = o[1] - o[0] * p - t0 - ph; e += o[2] * d * d; }
+        return new double[] {Math.sqrt(e / sw), t0 + ph};
     }
 
     /**
@@ -535,6 +574,127 @@ public final class TempoMap {
         int n = (int) Math.round(est);
         n = lo <= hi ? Math.max(lo, Math.min(hi, n)) : Math.max(1, n);
         return ramp(t0, t1, bpm0, bpm1, n);
+    }
+
+    /** Off: ramps keep their tracked beats (test/map/ProjectReport's before/after). */
+    static boolean smoothRamps = true;
+    /** Ramp shapes tried (g(u) = u + c u (1 - u), monotonic for |c| <= 1); a curved one must cut the cost to QUAD_GAIN of the straight one's. */
+    static final double[] SHAPES = {0, -1, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1};
+    static final double QUAD_GAIN = 0.7;
+
+    /**
+     * A ramp's beats from a smooth tempo curve: bpm0 up to beat s, bpm0 + (bpm1 - bpm0) g((x - s) / (e - s)) up to beat
+     * e, then bpm1 (x: beats from t0; s may lie before t0 and e after t1, as the sections often grow a beat or two into
+     * the ramp). c: g's curve (0: tempo linear in beats). beats[n] is t1 exactly. medMs/maxMs/matched: detected beats
+     * (onsets within 10 % of a beat of a fitted one) against the fit.
+     */
+    record Ramp(double[] beats, double s, double e, double c, double medMs, double maxMs, int matched) {
+        /** Marker i sits inside a held part (the same tempo on both sides of it): not needed. */
+        boolean held(int i) {
+            return i + 1 <= s || i - 1 >= e;
+        }
+    }
+
+    /**
+     * The smooth curve (Ramp) through a join's onsets from t0 (bpm0's last beat) to t1 (bpm1's first) in n beats: every
+     * shape and start s (quarter beats) with e solved so beat n lands on t1, scored by each beat's squared distance to
+     * its onset, capped at 4 % of a beat (missing or outlier beats cost the cap), plus 4 capped beats for a tempo step
+     * of the whole range at t0 or t1, less for a smaller one (so a gap without onsets gets the plain ramp). Tempo never
+     * leaves [bpm0, bpm1] and moves one way. When no curve fits n beats into the gap (n outside what the two tempos
+     * allow): ramp().
+     */
+    static Ramp fitRamp(double[] t, double[] s, double t0, double t1, double bpm0, double bpm1, int n) {
+        double pA = 60 / bpm0, pB = 60 / bpm1, gap = t1 - t0, step = 4 * Math.pow(0.04 * gap / n, 2) / Math.abs(bpm1 - bpm0);
+        double[] best = null, line = null; // {cost, s, e, c}
+        for (double c : SHAPES) {
+            double[] f = curve(bpm0, bpm1, c);
+            for (double sp = -n; sp <= n - 1; sp += 0.25) {
+                double e = solve(gap, pA, pB, n, sp, f);
+                if (Double.isNaN(e)) continue;
+                double cost = cost(t, s, times(t0, t1, pA, pB, n, sp, e, f), null)
+                        + step * (Math.abs(tempo(bpm0, bpm1, c, sp, e, 0) - bpm0) + Math.abs(bpm1 - tempo(bpm0, bpm1, c, sp, e, n)));
+                double[] cand = {cost, sp, e, c};
+                if (c == 0 && (line == null || cost < line[0] - 1e-12)) line = cand;
+                if (best == null || cost < best[0] - 1e-12) best = cand;
+            }
+        }
+        if (best != null && best[3] != 0 && line != null && best[0] > QUAD_GAIN * line[0]) best = line;
+        double[] bt = best == null ? ramp(t0, t1, bpm0, bpm1, n) : times(t0, t1, pA, pB, n, best[1], best[2], curve(bpm0, bpm1, best[3]));
+        List<Double> d = new ArrayList<>();
+        cost(t, s, bt, d);
+        double[] r = d.stream().mapToDouble(x -> Math.abs(x) * 1000).sorted().toArray();
+        double med = r.length == 0 ? Double.NaN : r[r.length / 2], max = r.length == 0 ? Double.NaN : r[r.length - 1];
+        return best == null ? new Ramp(bt, 0, n, 0, med, max, r.length) : new Ramp(bt, best[1], best[2], best[3], med, max, r.length);
+    }
+
+    static double tempo(double bpm0, double bpm1, double c, double sp, double e, double x) {
+        double u = Math.max(0, Math.min(1, (x - sp) / (e - sp)));
+        return bpm0 + (bpm1 - bpm0) * (u + c * u * (1 - u));
+    }
+
+    /** The ramp's end e (2 beats or more after sp, at least 1 beat into the gap, at most 2n) that puts beat n gap seconds after beat 0; NaN if none. */
+    static double solve(double gap, double pA, double pB, int n, double sp, double[] f) {
+        double lo = Math.max(sp + 2, 1), hi = 2.0 * n;
+        if (lo >= hi) return Double.NaN;
+        double flo = span(pA, pB, n, sp, lo, f) - gap, fhi = span(pA, pB, n, sp, hi, f) - gap;
+        if (flo * fhi > 0) return Double.NaN;
+        for (int it = 0; it < 50; it++) { // the span moves one way with e
+            double m = (lo + hi) / 2, fm = span(pA, pB, n, sp, m, f) - gap;
+            if (fm * flo > 0) { lo = m; flo = fm; } else hi = m;
+        }
+        return (lo + hi) / 2;
+    }
+
+    private static final int CURVE_STEPS = 2000;
+
+    /** f[k]: seconds of the ramp part from u = 0 to k / CURVE_STEPS, per beat of its length (trapezoids). */
+    static double[] curve(double bpm0, double bpm1, double c) {
+        double[] f = new double[CURVE_STEPS + 1];
+        double prev = 60 / bpm0;
+        for (int k = 1; k <= CURVE_STEPS; k++) {
+            double u = k / (double) CURVE_STEPS, p = 60 / (bpm0 + (bpm1 - bpm0) * (u + c * u * (1 - u)));
+            f[k] = f[k - 1] + (prev + p) / 2 / CURVE_STEPS;
+            prev = p;
+        }
+        return f;
+    }
+
+    /** Seconds from beat sp to beat x on the curve (negative before sp). */
+    static double at(double pA, double pB, double x, double sp, double e, double[] f) {
+        double u = Math.max(0, Math.min(1, (x - sp) / (e - sp))) * CURVE_STEPS;
+        int k = Math.min(CURVE_STEPS - 1, (int) u);
+        return (Math.min(x, sp) - sp) * pA + (e - sp) * (f[k] + (f[k + 1] - f[k]) * (u - k)) + Math.max(0, x - e) * pB;
+    }
+
+    static double span(double pA, double pB, int n, double sp, double e, double[] f) {
+        return at(pA, pB, n, sp, e, f) - at(pA, pB, 0, sp, e, f);
+    }
+
+    /** Beat times 0..n of the curve from t0; the last is t1. */
+    static double[] times(double t0, double t1, double pA, double pB, int n, double sp, double e, double[] f) {
+        double[] out = new double[n + 1];
+        double zero = at(pA, pB, 0, sp, e, f);
+        for (int i = 0; i <= n; i++) out[i] = t0 + at(pA, pB, i, sp, e, f) - zero;
+        out[n] = t1;
+        return out;
+    }
+
+    /**
+     * Sum over the inner beats of the squared distance to the beat's onset (the strongest within 10 % of a beat, nearer
+     * ones weighing more, as join picks them), capped at (4 % of a beat)^2; the distances of the found ones go to found.
+     */
+    static double cost(double[] t, double[] s, double[] bt, List<Double> found) {
+        double sum = 0;
+        for (int i = 1; i < bt.length - 1; i++) {
+            double p = bt[i] - bt[i - 1], tol = 0.1 * p, cap = 0.04 * p, w = -1, d = Double.NaN;
+            for (int j = lower(t, bt[i] - tol); j < t.length && t[j] <= bt[i] + tol; j++) {
+                double x = s[j] * (1 - Math.abs(t[j] - bt[i]) / tol);
+                if (x > w) { w = x; d = t[j] - bt[i]; }
+            }
+            if (!Double.isNaN(d) && found != null) found.add(d);
+            sum += Double.isNaN(d) ? cap * cap : Math.min(d * d, cap * cap);
+        }
+        return sum;
     }
 
     /** Beats between t0 and t1 by the window tempos (v, linear between window middles; bpm0/bpm1 where none). */
