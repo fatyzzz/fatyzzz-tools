@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- Fixed: a loop whose file name has a wrong BPM ("140BPM" on a loop that plays 110) got the name's tempo. A name's tempo on a loop of up to 30 s is now checked against the audio and dropped only when the loop length and the onsets clearly agree on another tempo.
+
 ## 0.1.9
 
 - Fixed: in the clip editor the right-click actions said "nothing to do" with audio events selected: Bitwig hands over the editor's selection in another form there, now read as well.

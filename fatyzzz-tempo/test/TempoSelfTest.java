@@ -107,6 +107,13 @@ public class TempoSelfTest {
         TempoMapTest.run();
         ProjectTempoTest.run();
         if (fails > 0) { System.out.println("TEMPO_FAILED " + fails); System.exit(1); }
+        double[] none = {};
+        check("name 140 on a 16-beat 110 loop is wrong", Tempo.nameWrong(140, 110, "loop length", 8.7386, none, none));
+        check("name kept: octave", !Tempo.nameWrong(140, 70, "loop length", 13.714, none, none));
+        check("name kept: near tempo", !Tempo.nameWrong(102, 100, "loop length", 9.6, none, none));
+        check("name kept: 5:4", !Tempo.nameWrong(140, 112, "loop length", 8.571, none, none));
+        check("name kept: whole bars at the name's tempo", !Tempo.nameWrong(140, 110, "loop length", 6.857, none, none));
+        check("name kept: audio tempo not from the length", !Tempo.nameWrong(140, 110, "onsets", 8.7386, none, none));
         System.out.println("TEMPO_OK");
     }
 

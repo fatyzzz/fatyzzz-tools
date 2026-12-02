@@ -32,6 +32,7 @@ public final class Tempo {
     public record Result(double bpm, String how, double audio, double conf) {
         /** Short source for the log: tag, name, beats (onsets), length (loop length) or stems. */
         public String source() {
+            if (how.startsWith("loop length")) return "length";
             return switch (how) {
                 case "ACID chunk" -> "tag";
                 case "file name", "file name number", "folder name" -> "name";
@@ -76,7 +77,9 @@ public final class Tempo {
      */
     public static Result analyze(File audio, File named, Params p, AudioDecoder.Source first) throws java.io.IOException {
         Result m = meta(named, named.getName(), 0, p);
-        if (m != null) return m; // no decoding: a long file on a slow drive took longer than the import waits
+        // no decoding: a long file on a slow drive took longer than the import waits. A name's tempo on a loop is
+        // checked against the audio below (detect), so only a tag skips it here; long files return in detectLong.
+        if (m != null && !fromName(m)) return m;
         try {
             Result r = detectLong(audio, named, p);
             if (r != null) return r;
@@ -123,7 +126,7 @@ public final class Tempo {
     public static Result detect(File f, String name, float[] mono, int sr, Params p) {
         double seconds = mono.length / (double) sr;
         Result m = meta(f, name, seconds, p);
-        if (m != null) return remember(f, mono.length, sr, m); // no onsets needed
+        if (m != null && trusted(m, seconds)) return remember(f, mono.length, sr, m); // no onsets needed
         if (seconds <= Excerpts.MIN_S) {
             List<Detector.Onset> on = Detector.detect(new float[][] {mono}, sr, new Detector.Params());
             return choose(f, name, SoundRange.of(mono, sr), sr, on, p.tempogram ? Tempogram.novelty(mono, sr) : null, p);
@@ -186,7 +189,7 @@ public final class Tempo {
         int frames = range.frames();
         double seconds = frames / (double) sr;
         Result m = meta(f, name, seconds, p);
-        if (m != null) return remember(f, frames, sr, m);
+        if (m != null && trusted(m, seconds)) return remember(f, frames, sr, m);
 
         double[] t = new double[on.size()], s = new double[on.size()];
         for (int i = 0; i < t.length; i++) { t[i] = on.get(i).time(); s[i] = Math.max(1e-3, on.get(i).strength()); }
@@ -204,6 +207,11 @@ public final class Tempo {
             if (l > 0) { bpm = foldLoop(l, seconds, t, s); how = "loop length"; }
         }
         bpm = snap(bpm, p);
+        if (m != null) { // a loop with a tempo in its name: the name wins unless the audio clearly says otherwise
+            if (!nameWrong(m.bpm(), bpm, how, seconds, t, s)) return remember(f, frames, sr, m);
+            return remember(f, frames, sr, new Result(bpm, String.format(Locale.ROOT, "loop length, not the name's %.0f", m.bpm()), ta,
+                    t.length >= 4 ? coherence(t, s, bpm) : 0));
+        }
         // An onset tempo with a weak peak is wrong on pack loops more often than right (vocals, pads, synth lines);
         // Bitwig's own guess is the better fallback then.
         if (how.equals("onsets") && bpm > 0 && peakRatio(t, s, bpm) < GATE_PEAK) { bpm = -1; how = "weak onset tempo"; }
@@ -218,6 +226,40 @@ public final class Tempo {
             how = "same length as a file next to it";
         }
         return remember(f, frames, sr, new Result(bpm, how, ta, bpm > 0 && t.length >= 4 ? coherence(t, s, bpm) : 0));
+    }
+
+    /** Loops up to this long get a tempo from their name checked against the audio (pack names lie). */
+    static final double NAME_CHECK_S = 30;
+
+    static boolean fromName(Result m) {
+        return m.how().equals("file name") || m.how().equals("folder name");
+    }
+
+    /** A tag, or a name on a file too long (or of unknown length) to check, is used as is. */
+    static boolean trusted(Result m, double seconds) {
+        return !fromName(m) || seconds <= 0 || seconds > NAME_CHECK_S;
+    }
+
+    /**
+     * The name's tempo is wrong only when everything else agrees on another one: the audio's tempo comes from the loop
+     * length (whole bars), is more than 5 % away and no simple ratio (2, 3:2, 4:3, 5:4, 8:5) of the name's, the length is no whole number of bars at the name's
+     * tempo, and the onsets fit the audio's tempo at least as well. ("POCKET_DRUMLOOP_140BPM", 8.74 s: 16 beats of 110.)
+     */
+    static boolean nameWrong(double named, double audio, String how, double seconds, double[] t, double[] s) {
+        if (audio <= 0 || !how.equals("loop length")) return false;
+        double r = audio / named;
+        if (Math.abs(r - 1) < 0.05) return false; // a near tempo: the length is cut a little off, the name is right
+        // simple ratios: a busy part reads 5:4 or 8:5 of the beat (corpus: names right on such loops)
+        for (double k : new double[] {0.5, 0.625, 2.0 / 3, 0.75, 0.8, 1.25, 4.0 / 3, 1.5, 1.6, 2}) if (Math.abs(r / k - 1) < 0.01) return false;
+        if (wholeBars(seconds, named)) return false;
+        return t.length < 4 || coherence(t, s, audio) >= coherence(t, s, named);
+    }
+
+    /** seconds is 1, 2, 3, 4, 6, 8, 12, 16, 24 or 32 bars of 4 beats at bpm, within 1.5 % (tails, codec priming). */
+    static boolean wholeBars(double seconds, double bpm) {
+        double beats = seconds * bpm / 60;
+        for (int bars : new int[] {1, 2, 3, 4, 6, 8, 12, 16, 24, 32}) if (Math.abs(beats / (4.0 * bars) - 1) < 0.015) return true;
+        return false;
     }
 
     /**
