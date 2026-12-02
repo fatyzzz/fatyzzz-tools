@@ -383,6 +383,10 @@ public final class SliceSelfTest {
                 && !io.github.fatyzzz.slice.core.FBeats.live("hooked pid=" + ProcessHandle.current().pid())
                 && !io.github.fatyzzz.slice.core.FBeats.live("hooked fbeats") && !io.github.fatyzzz.slice.core.FBeats.live("failed fbeats pid=1")
                 && !io.github.fatyzzz.slice.core.FBeats.live("hooked fbeats pid=x"), "F-Beats status");
+        check(io.github.fatyzzz.slice.core.FBeats.PROJECT_NOTICE.equals(io.github.fatyzzz.slice.core.FBeats.projectNotice(true, false, false))
+                && io.github.fatyzzz.slice.core.FBeats.projectNotice(false, false, false) == null
+                && io.github.fatyzzz.slice.core.FBeats.projectNotice(true, true, false) == null
+                && io.github.fatyzzz.slice.core.FBeats.projectNotice(true, false, true) == null, "F-Beats project notice");
         check(Stretch.MODES[Stretch.DEFAULTS[Stretch.DRUM_LOOPS]].equals("F-Beats") && Stretch.MODES[Stretch.DEFAULTS[Stretch.ONESHOTS]].equals("RAW")
                 && Stretch.MODES[Stretch.DEFAULTS[Stretch.SONGS]].equals("Elastique Pro") && Stretch.MODES[Stretch.DEFAULTS[Stretch.STEMS]].equals("Elastique Pro")
                 && Stretch.MODES[Stretch.DEFAULTS[Stretch.MELODIC_LOOPS]].equals("Elastique Pro") && Stretch.DEFAULTS.length == Stretch.TYPES.length, "stretch defaults");

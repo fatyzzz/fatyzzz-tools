@@ -24,7 +24,10 @@ import bml.api.This;
 import com.bitwig.ramona.core.ytz;
 import io.github.fatyzzz.slice.core.FBeats;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Slice-mode declick in playback. EPz.beI(List,CaY,poA,DDDI) sends an audio event's Fade envelope (expression 5)
@@ -62,6 +65,7 @@ public final class SliceHooks {
         c.ctx = ctx;
         c.ev = ev;
         c.voice = voice;
+        if (ev != null && ev.jTs() == FBEATS) fbeatsClip(ev);
     }
 
     /** Bitwig's call poA.beI(builder, -preRoll, pieceLength, -offset, length, step, pieceStart), decorated for Slice. */
@@ -145,6 +149,45 @@ public final class SliceHooks {
     // is stock and such clips play stock HD 24.
 
     static final j2X FBEATS = j2X.MgQ;
+
+    static {
+        System.setProperty("fatyzzz.stretch", "1"); // fatyzzz-engine: someone shows F-Beats in the menu
+    }
+
+    // projects (their documents) already checked for F-Beats clips that play stock
+    private static final Set<Object> TOLD = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * An F-Beats event is being sent to the engine. If F-Beats isn't playing, say so once per opened project: off
+     * this thread, after giving the engine 20 s to report (at startup the project can load before it does).
+     */
+    static void fbeatsClip(poA ev) {
+        try {
+            if (FBeats.live()) return;
+            Object doc = ev.waj();
+            if (doc == null) return;
+            synchronized (TOLD) {
+                if (!TOLD.add(doc)) return;
+            }
+            Thread t = new Thread(() -> {
+                try {
+                    for (int i = 0; i < 20; i++) {
+                        Thread.sleep(1000);
+                        if (FBeats.live()) return;
+                    }
+                    String msg = FBeats.projectNotice(true, false, false);
+                    LOG.log(msg);
+                    bml.notifications.Notifications.toast(msg);
+                } catch (Throwable e) {
+                    LOG.log("F-Beats project notice failed", e);
+                }
+            }, "fatyzzz-stretch-fbeats-notice");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable t) {
+            fail(t);
+        }
+    }
 
     /** fatyzzz-engine 0.1.5 added the item itself; from 0.1.6 it sets this property and leaves the menu to us. */
     static boolean on() {

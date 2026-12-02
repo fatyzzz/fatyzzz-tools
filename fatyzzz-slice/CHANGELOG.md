@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- New: a Bitwig notification, once per opened project, when the project has F-Beats clips while F-Beats is not running: "This project has F-Beats clips. They play as Bitwig's Stretch HD 24 until fatyzzz Engine works."
+
 ## 0.1.6
 
 - The mod is now called *fatyzzz Stretch*. **F-Beats** lives here: the mode's item in the Stretch mode menu and its name come from this mod, shown while fatyzzz Engine reports it as running.

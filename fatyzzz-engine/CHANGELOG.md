@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- New: a Bitwig notification, once per launch, when something is off. Without fatyzzz Stretch: "F-Beats clips still play, but F-Beats is missing from the Mode menu. Install fatyzzz Stretch." When the native library could not hook (a Bitwig build or system it does not know): "this Bitwig version isn't supported yet. F-Beats is off; F-Beats clips play Bitwig's own Stretch HD 24." Nothing is shown when all is fine.
+- Requires the Notifications framework.
+
 ## 0.1.6
 
 - The mod is now *fatyzzz Engine*: only the native audio-engine runtime. The F-Beats menu item moved to *fatyzzz Stretch* (fatyzzz-slice 0.1.6); install or update it to pick F-Beats. Nothing changed in the sound.

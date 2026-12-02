@@ -1,5 +1,7 @@
 {
   "release": 22,
   "kit": true,
-  "classpath_mods": []
+  "classpath_mods": [
+    "notifications-framework@0.3.0-dev.1"
+  ]
 }

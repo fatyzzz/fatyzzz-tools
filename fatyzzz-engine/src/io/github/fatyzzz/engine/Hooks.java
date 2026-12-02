@@ -3,14 +3,19 @@ package io.github.fatyzzz.engine;
 import bml.api.Bml;
 import bml.api.Hook;
 import bml.api.At;
+import bml.notifications.Notifications;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Loads our native library into the audio engine (ji.iMb() builds the engine's ProcessBuilder and starts it). That is
- * all this mod does in Java: what the library offers is shown by other mods (F-Beats: fatyzzz-slice's SliceHooks),
- * which read the status file the library writes.
+ * Loads our native library into the audio engine (ji.iMb() builds the engine's ProcessBuilder and starts it) and tells
+ * the user once when the library could not hook or nobody shows what it offers (Notice). Everything else is shown by
+ * other mods (F-Beats: fatyzzz-slice's SliceHooks), which read the status file the library writes.
  */
 public final class Hooks {
     private Hooks() {}
@@ -35,6 +40,7 @@ public final class Hooks {
     @Hook(id = "engine-env", target = bitwig.obf.ji.class, method = "iMb", at = At.REPLACE_CALL,
             callOwner = ProcessBuilder.class, call = "start", occurrence = 1)
     public static Process start(ProcessBuilder pb) throws IOException {
+        watch(System.currentTimeMillis());
         if (!SUPPORTED) return pb.start();
         if (PLATFORM.equals("windows")) return startWindows(pb);
         boolean linux = PLATFORM.equals("linux");
@@ -75,5 +81,78 @@ public final class Hooks {
             MOD.log("could not inject the engine DLL", t);
         }
         return p;
+    }
+
+    // ---- one notice per launch per case ----
+
+    private static final Set<String> TOLD = ConcurrentHashMap.newKeySet();
+    private static final File STATUS = statusFile();
+
+    // where the native library writes its status: %APPDATA% (Windows), XDG config (Linux), Application Support (macOS)
+    private static File statusFile() {
+        String home = System.getProperty("user.home");
+        if (OS.startsWith("Windows")) return new File(System.getenv().getOrDefault("APPDATA", home), "fatyzzz-engine/status");
+        if (OS.startsWith("Mac")) return new File(home, "Library/Application Support/fatyzzz-engine/status");
+        String x = System.getenv("XDG_CONFIG_HOME");
+        return new File(x != null && !x.isEmpty() ? x : home + "/.config", "fatyzzz-engine/status");
+    }
+
+    // "... pid=N" at the end of the status: is that process running
+    private static boolean alive(String status) {
+        int i = status.lastIndexOf("pid=");
+        try {
+            return i >= 0 && ProcessHandle.of(Long.parseLong(status.substring(i + 4).trim())).map(ProcessHandle::isAlive).orElse(false);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    // the status of the engine in use: written after this start, or by a process that is still running (the launch
+    // hook also sees other child processes, so a start can be newer than the status of the engine that is in use)
+    private static String status(long startedAt) {
+        try {
+            if (!SUPPORTED || !STATUS.isFile()) return null;
+            String st = Files.readString(STATUS.toPath()).trim();
+            return STATUS.lastModified() >= startedAt - 1000 || alive(st) ? st : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // fatyzzz Stretch is loaded: it registers with the frameworks (BML's list) and sets a property (0.1.7 on)
+    private static boolean stretch() {
+        if (System.getProperty("fatyzzz.stretch") != null) return true;
+        try {
+            for (String f : new String[] {"action-menu-composition-framework", "preferences-composition-framework"})
+                for (Bml.Registration r : Bml.registrations(f)) if ("fatyzzz-slice".equals(r.modId())) return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    // Off the UI thread: give Bitwig's window and the library time (the status comes a moment after the engine start),
+    // then say what is wrong, if anything. Nothing is shown when F-Beats is hooked and fatyzzz Stretch is there.
+    private static void watch(long startedAt) {
+        try {
+            Thread t = new Thread(() -> {
+                try {
+                    Thread.sleep(8000);
+                    String st = status(startedAt);
+                    for (int i = 0; i < 30 && !Notice.settled(st); i++) {
+                        Thread.sleep(500);
+                        st = status(startedAt);
+                    }
+                    String msg = Notice.pick(st, stretch());
+                    MOD.log("native status: " + st + (msg == null ? "" : " -> notice: " + msg));
+                    if (msg != null && TOLD.add(msg)) Notifications.toast(msg);
+                } catch (Throwable e) {
+                    MOD.log("status notice failed", e);
+                }
+            }, "fatyzzz-engine-status");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable e) {
+            MOD.log("status notice failed", e);
+        }
     }
 }

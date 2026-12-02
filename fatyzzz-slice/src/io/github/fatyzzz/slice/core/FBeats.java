@@ -49,4 +49,12 @@ public final class FBeats {
             return false;
         }
     }
+
+    public static final String PROJECT_NOTICE = "This project has F-Beats clips. They play as Bitwig's Stretch HD 24"
+            + " until fatyzzz Engine works.";
+
+    /** What to say about a project: only when it has F-Beats clips, F-Beats isn't playing and it wasn't said yet. */
+    public static String projectNotice(boolean hasClips, boolean live, boolean told) {
+        return hasClips && !live && !told ? PROJECT_NOTICE : null;
+    }
 }

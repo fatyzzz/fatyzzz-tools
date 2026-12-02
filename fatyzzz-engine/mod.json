@@ -3,7 +3,7 @@
   "mod": {
     "id": "fatyzzz-engine",
     "name": "Audio Editor: fatyzzz Engine",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "author": "fatyzzz",
     "description": "Native audio-engine runtime for fatyzzz mods: loads a small library into Bitwig's audio engine and reports what it could hook. On its own it adds nothing to the UI. It currently powers the F-Beats stretch mode of fatyzzz Stretch. Experimental; macOS (Apple Silicon and Intel), Windows x64 and Linux x64, Bitwig 6.1 to 6.1.10. On any other system or build it stays out and Bitwig is stock.",
     "documentation": "readme"
@@ -13,7 +13,12 @@
     "platform": "macos",
     "architecture": "universal"
   },
-  "requires": [],
+  "requires": [
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    }
+  ],
   "resources": {
     "readme": {
       "kind": "file",

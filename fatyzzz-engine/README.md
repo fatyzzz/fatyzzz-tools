@@ -52,6 +52,9 @@ Native files live in one folder per system:
 - Linux: `~/.config/fatyzzz-engine/` or `$XDG_CONFIG_HOME/fatyzzz-engine/` (log: `engine.log` there)
 
 - Bitwig's log has the Java side.
+- Notifications: once per launch the mod tells you in a Bitwig notification when fatyzzz Stretch is missing (F-Beats
+  clips play, but the Mode menu has no F-Beats) or when the library could not hook this Bitwig build (F-Beats is off,
+  such clips play stock HD 24). Nothing is shown when all is fine or when you used the kill switch.
 - Kill switch: create an empty file named `disabled` in that folder or set `FATYZZZ_ENGINE_DISABLED=1` (or
   `FATYZZZ_FBEATS_DISABLED=1`): the library loads but patches nothing, fatyzzz Stretch stops offering F-Beats and such
   clips play stock HD 24.

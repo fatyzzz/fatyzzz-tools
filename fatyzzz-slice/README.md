@@ -30,6 +30,9 @@ moment (a few ms of silence) before the first slice.
 **Platforms:** macOS Apple Silicon is tested live. Intel Macs, Windows x64 and Linux x64 are included and checked
 against the engine files of Bitwig 6.1 to 6.1.10, but not run in a live Bitwig yet (see fatyzzz Engine's README).
 
+**Notifications:** when a project has F-Beats clips while F-Beats is not running, a Bitwig notification says so once
+per opened project: the clips play Bitwig's Stretch HD 24 until fatyzzz Engine works.
+
 **Without the mods:** F-Beats is saved as Bitwig's own hidden mode *Stretch HD 24 bands*. A project opened without
 them plays that stock mode: it sounds different, nothing breaks. With them on, every clip in that hidden mode is
 F-Beats.

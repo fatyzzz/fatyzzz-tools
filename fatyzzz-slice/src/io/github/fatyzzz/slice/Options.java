@@ -12,6 +12,10 @@ import io.github.fatyzzz.slice.core.Tail;
 /** Settings > Mods > fatyzzz Stretch (stretch for new audio: Behavior > Defaults). Global, stored in the mod's own settings. */
 public final class Options implements PreferenceProvider {
     static final String MOD_ID = "fatyzzz-slice";
+
+    static {
+        System.setProperty("fatyzzz.stretch", "1"); // fatyzzz-engine: fatyzzz Stretch is loaded (set at startup, with the settings)
+    }
     static final String TITLE = "fatyzzz Stretch";
     static final String[] MODES = {"Off", "Auto", "Fixed"};
     private static final bml.api.Settings STORE = Bml.mod(MOD_ID).settings();
