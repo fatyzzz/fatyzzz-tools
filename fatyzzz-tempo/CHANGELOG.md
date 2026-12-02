@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- The actions also work from the Inspector and on a selected clip (its audio events), not only on events selected in an editor.
+
 ## 0.1.3
 
 - New *Tempo changes: Project tempo*: the project's tempo follows a song with tempo changes (warp markers on the event, tempo automation written from them), so the audio plays unstretched on the song's own grid.

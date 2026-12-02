@@ -4,7 +4,7 @@
     "id": "fatyzzz-trim",
     "name": "Audio Editor: fatyzzz Trim",
     "area": "Audio Editor",
-    "version": "0.1.2",
+    "version": "0.1.8",
     "author": "fatyzzz",
     "description": "Removes the MP3/AAC encoder gap from newly imported audio without touching the file, so the music starts on the event start. Optional Trim Silence at Start and End actions.",
     "documentation": "readme"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- The Trim Silence actions also work from the Inspector and on a selected clip (its audio events), not only on events selected in an editor.
+
 ## 0.1.2
 
 - Align to kick grid runs again when fatyzzz Tempo changes the event's tempo after the import.

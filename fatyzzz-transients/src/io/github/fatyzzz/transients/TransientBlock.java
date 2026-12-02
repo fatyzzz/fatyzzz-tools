@@ -49,6 +49,7 @@ public final class TransientBlock implements InspectorProvider {
         Rows.onUserChange(ctx, preview); // parameter rows only: buttons don't fire it
         return Rows.column(
                 Rows.choice(ctx, "Algorithm", Options.ALGORITHMS, Options::algorithm, Options::setAlgorithm).row(),
+                Rows.choice(ctx, "Live", Options.LIVE, () -> Options.live() ? 1 : 0, Options::setLive).row(),
                 field(ctx, P.LOW_CUT, 1, " Hz"), field(ctx, P.HIGH_CUT, 1, " Hz"), field(ctx, P.GAIN, 1, " dB"),
                 field(ctx, P.THRESHOLD, 1, " dB"), field(ctx, P.SENSITIVITY, 10, ""), field(ctx, P.RETRIG, 1, " ms"),
                 field(ctx, P.REDUCE, 1, " / 500"), field(ctx, P.OFFSET, 1, " ms"),

@@ -6,6 +6,8 @@ import bitwig.obf.Nr3; // an audio event's content: bcT() warp map, Anf() revers
 import bitwig.obf.Pws; // the editor selection; also the ee (tempo map) Bitwig's own start-edge change passes
 import bitwig.obf.TKQ; // a selected audio event item; BZt() its event
 import bitwig.obf.YLc; // the selection model behind a menu; gm_() its Pws
+import bitwig.obf.aMo; // the Inspector; UIe() its selection
+import bitwig.obf.eOj; // a selected clip; qVz() its content
 import bitwig.obf.ZSE; // a selection list; bJ_() its items
 import bitwig.obf.aoP; // beI(D) rounds a beat position as Bitwig's edits do
 import bitwig.obf.bju; // a menu's selection view; unz() its GRp
@@ -164,8 +166,15 @@ final class Trimmer {
     /** The audio regions of the selected audio events. */
     private static List<poA> regions(Object source) {
         Set<poA> out = new LinkedHashSet<>();
-        List<?> items = source instanceof bju view && view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
-        if (items != null) for (Object item : items) {
+        List<?> items = null;
+        try { // an editor view's selection, or the Inspector's (as fatyzzz Transients)
+            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            else if (source instanceof aMo panel && panel.UIe() != null) items = panel.UIe().bJ_();
+        } catch (RuntimeException ignored) {
+            // no selection
+        }
+        if (items != null) for (Object it : items) {
+            Object item = it instanceof eOj clip ? clip.qVz() : it; // a selected clip: its audio events
             if (item instanceof DyF event) event.vws().forEach(o -> { if (o instanceof poA r) out.add(r); });
             else if (item instanceof poA r) out.add(r);
             else if (item instanceof TKQ t && t.BZt() instanceof poA r) out.add(r);

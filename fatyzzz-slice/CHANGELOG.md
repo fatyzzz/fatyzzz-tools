@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8
+
+- The Slice actions also work from the Inspector and on a selected clip (its audio events), not only on events selected in an editor.
+- On events that are not in Slice mode the notification now says what to do: set the event's Mode to Slice in the Inspector first.
+
 ## 0.1.7
 
 - New: a Bitwig notification, once per opened project, when the project has F-Beats clips while F-Beats is not running: "This project has F-Beats clips. They play as Bitwig's Stretch HD 24 until fatyzzz Engine works."

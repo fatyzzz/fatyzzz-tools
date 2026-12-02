@@ -13,8 +13,8 @@ Bitwig's own **Onset Sensitivity** still works on top: every onset carries a str
 
 ## Algorithms
 
-- **Spectral**, the default: this mod's own detector. It combines spectral flux and envelope rise with an adaptive threshold and a level gate, checks the low and high bands separately so kicks and hats under a loud pad or vocal still count, then moves each onset back to the start of its attack. Finds soft and legato onsets such as bass and chord changes, gives no extra onsets in decays, vibrato and pads, and is within about 1 ms on clean attacks.
-- **Classic**: a two-envelope trigger. The band-passed signal is followed by a fast and a slow envelope; an onset fires where the fast one is above the gate and enough louder than the slow one, then nothing fires for Retrig. Simple and predictable on drums, but onsets land where the trigger fires (about 1 to 3 ms late on soft attacks, a loud sharp hit can fire a little early) and it retriggers in long decays and legato material. Starts with values tuned for drums and percussion.
+- **Spectral**: this mod's own detector. It combines spectral flux and envelope rise with an adaptive threshold and a level gate, checks the low and high bands separately so kicks and hats under a loud pad or vocal still count, then moves each onset back to the start of its attack. Finds soft and legato onsets such as bass and chord changes, gives no extra onsets in decays, vibrato and pads, and is within about 1 ms on clean attacks.
+- **Classic**, the default: a two-envelope trigger. The band-passed signal is followed by a fast and a slow envelope; an onset fires where the fast one is above the gate and enough louder than the slow one, then nothing fires for Retrig. Simple and predictable on drums, but onsets land where the trigger fires (about 1 to 3 ms late on soft attacks, a loud sharp hit can fire a little early) and it retriggers in long decays and legato material. Starts with values tuned for drums and percussion.
 
 Credit: the Classic algorithm follows the two-envelope detector of MK Slicer by Maxim Kokarev (based on EUGEN27771's Drums to MIDI), as used in Mr. Frenkie's REAPER Transient Detector. Idea credit only; it is reimplemented here, no code was copied.
 
@@ -24,7 +24,8 @@ The knobs mean the same in both algorithms. Defaults below are for Spectral.
 
 | Parameter | Default | What it does |
 |---|---|---|
-| Algorithm | Spectral | Spectral or Classic. |
+| Algorithm | Classic | Spectral or Classic. |
+| Live | On | A parameter change writes the new onsets to the selected events right away, one undo step per change. Off: press Detect Transients to write them. |
 | Low Cut | 199 Hz | Ignores content below this, such as rumble and hum. |
 | High Cut | 20000 Hz | Ignores content above this, such as hiss. |
 | Gain | 3.6 dB | Lowers the gate: the gate is Threshold minus Gain. It doesn't change the signal. |

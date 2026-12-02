@@ -121,13 +121,24 @@ final class Transients {
             status = "analysing...";
             pendingPreview = POOL.schedule(() -> {
                 Result r = analyse(files, samples, p);
+                boolean live = Options.live() && r.failed.isEmpty();
                 String s = r.failed.isEmpty() ? r.onsets() + " onsets on " + files.size() + " event" + (files.size() == 1 ? "" : "s")
-                        + ", Detect writes them" : "couldn't analyse " + String.join(", ", r.failed);
+                        + (live ? ", written" : ", Detect writes them") : "couldn't analyse " + String.join(", ", r.failed);
                 synchronized (Transients.class) {
                     if (myGen != gen) return; // selection changed or a newer preview started
                     status = s;
                 }
-                drf.EO().asyncExec(refresh);
+                drf.EO().asyncExec(() -> {
+                    if (live) {
+                        synchronized (Transients.class) { if (myGen != gen) return; } // a newer change wins
+                        try {
+                            write(files, r.byFile());
+                        } catch (RuntimeException e) {
+                            MOD.log("live write failed", e);
+                        }
+                    }
+                    refresh.run();
+                });
             }, 250, TimeUnit.MILLISECONDS);
         }
         refresh.run();

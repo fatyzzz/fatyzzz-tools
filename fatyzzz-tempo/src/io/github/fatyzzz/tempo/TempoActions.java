@@ -1,6 +1,8 @@
 package io.github.fatyzzz.tempo;
 
 import bitwig.obf.DyF;
+import bitwig.obf.aMo;
+import bitwig.obf.eOj;
 import bitwig.obf.TKQ;
 import bitwig.obf.ZSE;
 import bitwig.obf.bju;
@@ -30,8 +32,15 @@ public final class TempoActions implements ActionProvider {
     /** The audio regions of the selected audio events (as fatyzzz Trim's). */
     private static List<poA> regions(Object source) {
         Set<poA> out = new LinkedHashSet<>();
-        List<?> items = source instanceof bju view && view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
-        if (items != null) for (Object item : items) {
+        List<?> items = null;
+        try { // an editor view's selection, or the Inspector's (as fatyzzz Transients)
+            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            else if (source instanceof aMo panel && panel.UIe() != null) items = panel.UIe().bJ_();
+        } catch (RuntimeException ignored) {
+            // no selection
+        }
+        if (items != null) for (Object it : items) {
+            Object item = it instanceof eOj clip ? clip.qVz() : it; // a selected clip: its audio events
             if (item instanceof DyF event) event.vws().forEach(o -> { if (o instanceof poA r) out.add(r); });
             else if (item instanceof poA r) out.add(r);
             else if (item instanceof TKQ t && t.BZt() instanceof poA r) out.add(r);

@@ -8,6 +8,8 @@ import bitwig.obf.WkW; // a lane; Gef(D,D,ee) makes room for an event at [start,
 import bitwig.obf.YLc; // the selection model behind a menu; gm_() its Pws
 import bitwig.obf.ZSE; // a selection list; bJ_() its items
 import bitwig.obf.aoP;
+import bitwig.obf.aMo;
+import bitwig.obf.eOj;
 import bitwig.obf.bju; // a menu's selection view; unz() its GRp
 import bitwig.obf.gZu;
 import bitwig.obf.j2X; // stretch mode: beI = RAW, unz = Slice
@@ -84,7 +86,7 @@ public final class SliceActions implements ActionProvider {
         }
         String note = (other > 0 ? ", " + other + " non-Slice events left alone" : "") + (none > 0 ? ", " + none + " without slices" : "");
         if (todo.isEmpty()) {
-            toast("nothing to do: select audio events in Slice stretch mode" + note);
+            toast(other > 0 && none == 0 ? "works on Slice mode only: set the event's Mode to Slice in the Inspector first" : "nothing to do: select audio events in Slice stretch mode" + note);
             return;
         }
         List<poA> open = new ArrayList<>();
@@ -166,8 +168,15 @@ public final class SliceActions implements ActionProvider {
     /** The audio regions of the selected audio events (as fatyzzz-trim). */
     private static List<poA> regions(Object source) {
         Set<poA> out = new LinkedHashSet<>();
-        List<?> items = source instanceof bju view && view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
-        if (items != null) for (Object item : items) {
+        List<?> items = null;
+        try { // an editor view's selection, or the Inspector's (as fatyzzz Transients)
+            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            else if (source instanceof aMo panel && panel.UIe() != null) items = panel.UIe().bJ_();
+        } catch (RuntimeException ignored) {
+            // no selection
+        }
+        if (items != null) for (Object it : items) {
+            Object item = it instanceof eOj clip ? clip.qVz() : it; // a selected clip: its audio events
             if (item instanceof DyF event) event.vws().forEach(o -> { if (o instanceof poA r) out.add(r); });
             else if (item instanceof poA r) out.add(r);
             else if (item instanceof TKQ t && t.BZt() instanceof poA r) out.add(r);

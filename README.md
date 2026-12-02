@@ -23,10 +23,10 @@ Each release also has one ZIP per mod, `<mod-id>-<version>.zip`, the same file f
 | [Piano Roll: fatyzzz Chords](fatyzzz-chords/) | 0.1.0 | Diatonic chords on the selected notes, chord-tone selection and smooth voice leading. |
 | [Piano Roll: fatyzzz Quantize](fatyzzz-quantize/) | 0.1.0 | Note quantize that keeps lengths, with strength, swing, catch window, more grids and a live preview. |
 | [Audio Editor: fatyzzz Audio Quantize](fatyzzz-audio-quantize/) | 0.1.5 | Onset quantize that moves only the strong hits, phase-locked across tracks; Extract Groove from Audio. |
-| [Audio Editor: fatyzzz Transients](fatyzzz-transients/) | 0.1.0 | Tunable onset detector used by onset markers, slicing and audio quantize. |
-| [Audio Editor: fatyzzz Tempo](fatyzzz-tempo/) | 0.1.3 | Whole-BPM tempo detection for loops, from tags, file and folder names or onsets; tempo maps for songs with tempo changes, as warp markers or as the project's tempo (Set Project Tempo from Track). |
-| [Audio Editor: fatyzzz Trim](fatyzzz-trim/) | 0.1.2 | Removes the MP3/AAC encoder gap on import; Trim Silence actions. |
-| [Audio Editor: fatyzzz Stretch](fatyzzz-slice/) | 0.1.7 | **F-Beats**, a stretch mode for drums and loops (Inspector > Mode > F-Beats, needs fatyzzz Engine) that keeps hits and low end intact. Also click-free Slice joins, a per-slice Transient Envelope, Slice to Events with Fades, and a stretch mode for new audio by sound type. |
+| [Audio Editor: fatyzzz Transients](fatyzzz-transients/) | 0.1.8 | Tunable onset detector used by onset markers, slicing and audio quantize. |
+| [Audio Editor: fatyzzz Tempo](fatyzzz-tempo/) | 0.1.8 | Whole-BPM tempo detection for loops, from tags, file and folder names or onsets; tempo maps for songs with tempo changes, as warp markers or as the project's tempo (Set Project Tempo from Track). |
+| [Audio Editor: fatyzzz Trim](fatyzzz-trim/) | 0.1.8 | Removes the MP3/AAC encoder gap on import; Trim Silence actions. |
+| [Audio Editor: fatyzzz Stretch](fatyzzz-slice/) | 0.1.8 | **F-Beats**, a stretch mode for drums and loops (Inspector > Mode > F-Beats, needs fatyzzz Engine) that keeps hits and low end intact. Also click-free Slice joins, a per-slice Transient Envelope, Slice to Events with Fades, and a stretch mode for new audio by sound type. |
 | [Audio Editor: fatyzzz Engine](fatyzzz-engine/) | 0.1.7 | Experimental: the native audio-engine runtime of these mods; currently it renders F-Beats for fatyzzz Stretch. macOS Apple Silicon tested live; Intel Mac, Windows x64 and Linux x64 included, checked against the engine files, not run live. |
 | [Arranger: fatyzzz Default Track](fatyzzz-default-track/) | 0.1.2 | Experimental: new empty tracks get the track preset you chose, colored like their group or the track above. |
 | [Interface: fatyzzz Trackpad](fatyzzz-trackpad/) | 0.1.0 | Scroll on the Mac trackpad to change knobs, faders and number fields; Option + pinch zooms vertically. macOS only. |

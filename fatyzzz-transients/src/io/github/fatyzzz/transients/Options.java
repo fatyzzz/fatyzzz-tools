@@ -40,7 +40,7 @@ public final class Options implements PreferenceProvider {
 
     static final String[] ALGORITHMS = {"Spectral", "Classic"};
     private static volatile boolean takeover = STORE.getBoolean("takeover", true);
-    private static volatile int algorithm = Math.max(0, Math.min(ALGORITHMS.length - 1, STORE.getInt("algorithm", Detector.SPECTRAL)));
+    private static volatile int algorithm = Math.max(0, Math.min(ALGORITHMS.length - 1, STORE.getInt("algorithm", Detector.CLASSIC)));
     // each algorithm keeps its own values: Spectral under the plain keys (as before), Classic under "classic_" keys
     private static final double[][] values = new double[ALGORITHMS.length][P.values().length];
 
@@ -72,6 +72,19 @@ public final class Options implements PreferenceProvider {
 
     static boolean takeover() {
         return takeover;
+    }
+
+    static final String[] LIVE = {"Off", "On"};
+    private static volatile boolean live = STORE.getBoolean("live", true);
+
+    /** Live: a parameter change writes the onsets itself (one undo step per change), no Detect needed. */
+    static boolean live() {
+        return live;
+    }
+
+    static void setLive(int v) {
+        live = v == 1;
+        STORE.putBoolean("live", live);
     }
 
     static int algorithm() {
