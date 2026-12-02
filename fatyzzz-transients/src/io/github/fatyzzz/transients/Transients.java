@@ -2,6 +2,7 @@ package io.github.fatyzzz.transients;
 
 import bitwig.obf.DyF;
 import bitwig.obf.Nr3;
+import bitwig.obf.Cnf; // the clip editor's selection when it is not a ZSE (seen on right-click there); bJ_() its items
 import bitwig.obf.ZSE;
 import bitwig.obf.aMo;
 import bitwig.obf.anN;
@@ -61,7 +62,7 @@ final class Transients {
      */
     static List<?> selectionOf(Object source) {
         try {
-            if (source instanceof bju view) return view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            if (source instanceof bju view) return view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : view.unz().ogS() instanceof Cnf cnf ? cnf.bJ_() : null;
             if (source instanceof aMo panel) return panel.UIe() == null ? null : panel.UIe().bJ_();
         } catch (RuntimeException ignored) {
             // treated as no selection

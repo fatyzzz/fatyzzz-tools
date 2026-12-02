@@ -8,6 +8,7 @@ import bitwig.obf.TKQ; // a selected audio event item; BZt() its event
 import bitwig.obf.YLc; // the selection model behind a menu; gm_() its Pws
 import bitwig.obf.aMo; // the Inspector; UIe() its selection
 import bitwig.obf.eOj; // a selected clip; qVz() its content
+import bitwig.obf.Cnf; // the clip editor's selection when it is not a ZSE (seen on right-click there); bJ_() its items
 import bitwig.obf.ZSE; // a selection list; bJ_() its items
 import bitwig.obf.aoP; // beI(D) rounds a beat position as Bitwig's edits do
 import bitwig.obf.bju; // a menu's selection view; unz() its GRp
@@ -168,7 +169,7 @@ final class Trimmer {
         Set<poA> out = new LinkedHashSet<>();
         List<?> items = null;
         try { // an editor view's selection, or the Inspector's (as fatyzzz Transients)
-            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : view.unz().ogS() instanceof Cnf cnf ? cnf.bJ_() : null;
             else if (source instanceof aMo panel && panel.UIe() != null) items = panel.UIe().bJ_();
         } catch (RuntimeException ignored) {
             // no selection

@@ -177,7 +177,7 @@ public final class SliceHooks {
                     }
                     String msg = FBeats.projectNotice(true, false, false);
                     LOG.log(msg);
-                    bml.notifications.Notifications.toast(msg);
+                    bml.notifications.Notifications.post(bml.notifications.Severity.WARNING, "fatyzzz Stretch", msg); // lasting, in the notification centre
                 } catch (Throwable e) {
                     LOG.log("F-Beats project notice failed", e);
                 }

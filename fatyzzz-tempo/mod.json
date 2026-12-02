@@ -4,7 +4,7 @@
     "id": "fatyzzz-tempo",
     "name": "Audio Editor: fatyzzz Tempo",
     "area": "Audio Editor",
-    "version": "0.1.8",
+    "version": "0.1.9",
     "author": "fatyzzz",
     "description": "Replaces Bitwig's tempo detection for audio files, so short loops get the right whole BPM instead of a value like 136.22. Uses the file's tempo tag or name when there is one, otherwise fatyzzz Transients' onsets.",
     "documentation": "readme"

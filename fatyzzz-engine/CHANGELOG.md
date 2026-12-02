@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- The F-Beats notices (fatyzzz Stretch missing, unsupported Bitwig version) are now lasting messages in Bitwig's notification centre (top right) instead of short popups.
+
 ## 0.1.7
 
 - New: a Bitwig notification, once per launch, when something is off. Without fatyzzz Stretch: "F-Beats clips still play, but F-Beats is missing from the Mode menu. Install fatyzzz Stretch." When the native library could not hook (a Bitwig build or system it does not know): "this Bitwig version isn't supported yet. F-Beats is off; F-Beats clips play Bitwig's own Stretch HD 24." Nothing is shown when all is fine.

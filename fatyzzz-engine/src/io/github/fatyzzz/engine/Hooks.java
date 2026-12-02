@@ -4,6 +4,7 @@ import bml.api.Bml;
 import bml.api.Hook;
 import bml.api.At;
 import bml.notifications.Notifications;
+import bml.notifications.Severity;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -144,7 +145,10 @@ public final class Hooks {
                     }
                     String msg = Notice.pick(st, stretch());
                     MOD.log("native status: " + st + (msg == null ? "" : " -> notice: " + msg));
-                    if (msg != null && TOLD.add(msg)) Notifications.toast(msg);
+                    if (msg != null && TOLD.add(msg)) { // a lasting message in Bitwig's notification centre (top right), not a toast
+                        int c = msg.indexOf(": ");
+                        Notifications.post(Severity.WARNING, c > 0 ? msg.substring(0, c) : "fatyzzz Engine", c > 0 ? msg.substring(c + 2) : msg);
+                    }
                 } catch (Throwable e) {
                     MOD.log("status notice failed", e);
                 }

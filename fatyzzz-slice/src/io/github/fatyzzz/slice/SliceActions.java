@@ -6,6 +6,7 @@ import bitwig.obf.Pws; // the editor selection
 import bitwig.obf.TKQ; // a selected audio event item; BZt() its event
 import bitwig.obf.WkW; // a lane; Gef(D,D,ee) makes room for an event at [start, end)
 import bitwig.obf.YLc; // the selection model behind a menu; gm_() its Pws
+import bitwig.obf.Cnf; // the clip editor's selection when it is not a ZSE (seen on right-click there); bJ_() its items
 import bitwig.obf.ZSE; // a selection list; bJ_() its items
 import bitwig.obf.aoP;
 import bitwig.obf.aMo;
@@ -170,7 +171,7 @@ public final class SliceActions implements ActionProvider {
         Set<poA> out = new LinkedHashSet<>();
         List<?> items = null;
         try { // an editor view's selection, or the Inspector's (as fatyzzz Transients)
-            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : view.unz().ogS() instanceof Cnf cnf ? cnf.bJ_() : null;
             else if (source instanceof aMo panel && panel.UIe() != null) items = panel.UIe().bJ_();
         } catch (RuntimeException ignored) {
             // no selection

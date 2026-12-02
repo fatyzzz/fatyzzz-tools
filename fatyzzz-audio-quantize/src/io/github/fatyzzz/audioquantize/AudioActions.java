@@ -6,6 +6,7 @@ import bitwig.obf.Pws;
 import bitwig.obf.TKQ; // a selected audio event item; BZt() its event
 import bitwig.obf.T; // the editor selection Bitwig's own actions use; VNw() its grid source
 import bitwig.obf.YLc; // the selection model behind a menu; gm_() its Pws (as Tjg.Bqk does)
+import bitwig.obf.Cnf; // the clip editor's selection when it is not a ZSE (seen on right-click there); bJ_() its items
 import bitwig.obf.ZSE; // a selection list; bJ_() its items
 import bitwig.obf.bYA;
 import bitwig.obf.bju; // a menu's selection view; unz() its GRp
@@ -64,8 +65,9 @@ public final class AudioActions implements ActionProvider {
     private static Map<poA, TKQ> regions(Object source) {
         GRp g = source instanceof bju view ? view.unz() : null;
         Map<poA, TKQ> out = new LinkedHashMap<>();
-        if (g != null && g.ogS() instanceof ZSE list && list.bJ_() != null) {
-            for (Object item : list.bJ_()) {
+        java.util.List<?> items = g == null ? null : g.ogS() instanceof ZSE list ? list.bJ_() : g.ogS() instanceof Cnf cnf ? cnf.bJ_() : null;
+        if (items != null) {
+            for (Object item : items) {
                 Object inner = item instanceof eOj clip ? clip.qVz() : item;
                 if (inner instanceof DyF event) event.vws().forEach(o -> { if (o instanceof poA r) out.put(r, null); });
                 else if (inner instanceof poA r) out.put(r, null);

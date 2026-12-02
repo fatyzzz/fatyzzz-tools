@@ -4,6 +4,7 @@ import bitwig.obf.DyF;
 import bitwig.obf.aMo;
 import bitwig.obf.eOj;
 import bitwig.obf.TKQ;
+import bitwig.obf.Cnf; // the clip editor's selection when it is not a ZSE (seen on right-click there); bJ_() its items
 import bitwig.obf.ZSE;
 import bitwig.obf.bju;
 import bitwig.obf.poA;
@@ -34,7 +35,7 @@ public final class TempoActions implements ActionProvider {
         Set<poA> out = new LinkedHashSet<>();
         List<?> items = null;
         try { // an editor view's selection, or the Inspector's (as fatyzzz Transients)
-            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : null;
+            if (source instanceof bju view) items = view.unz() != null && view.unz().ogS() instanceof ZSE list ? list.bJ_() : view.unz().ogS() instanceof Cnf cnf ? cnf.bJ_() : null;
             else if (source instanceof aMo panel && panel.UIe() != null) items = panel.UIe().bJ_();
         } catch (RuntimeException ignored) {
             // no selection

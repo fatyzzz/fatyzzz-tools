@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9
+
+- Fixed: in the clip editor the right-click actions said "nothing to do" with audio events selected: Bitwig hands over the editor's selection in another form there, now read as well.
+- The F-Beats project notice is now a lasting message in Bitwig's notification centre (top right) instead of a short popup.
+
 ## 0.1.8
 
 - The Slice actions also work from the Inspector and on a selected clip (its audio events), not only on events selected in an editor.
