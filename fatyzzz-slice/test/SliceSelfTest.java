@@ -106,7 +106,7 @@ public final class SliceSelfTest {
         check(Stems.reason("/Users/u/Music/Song/Track 3.wav", 200, 2) != null, "long same-length siblings");
         check(Stems.reason("/Users/u/Music/Track 3.wav", 200, 0) == null, "a single full mix");
         check(Stems.reason("/Users/u/Music/Song/bass.wav", 40, 0) == null, "40 s, stem name, no siblings");
-        // drum loops up to 16 bars stay with the Auto pick (Beats+), siblings or not
+        // drum loops up to 16 bars stay with the Auto pick (Ping-pong), siblings or not
         check(Stems.reason("/V/Drum Loops/KSHMR Acoustic Drum Loop 09 - 100BPM.wav", 16 * 4 * 60 / 100.0, 12) == null, "named loop, 16 bars");
         check(Stems.reason("/V/breaks/TCP_2022-04_break_1.wav", 16 * 4 * 60 / 100.0, 20) == null, "break, 16 bars at 100");
         check(Stems.reason("/V/halftime/HT_70_beat_3.wav", 16 * 4 * 60 / 70.0, 20) == null, "16 bars at 70 BPM");
@@ -379,7 +379,11 @@ public final class SliceSelfTest {
         check(Stretch.byName("/M/break_1.wav", 40, null) == Stretch.UNKNOWN, "40 s break: by audio");
         check(Stretch.byName("/M/Kick.wav", 0.4, null) == Stretch.UNKNOWN, "one-shot: by audio");
         check(Stretch.byName(null, 300, null) == Stretch.UNKNOWN, "no file: by audio");
-        check(Stretch.MODES[Stretch.DEFAULTS[Stretch.DRUM_LOOPS]].equals("Slice") && Stretch.MODES[Stretch.DEFAULTS[Stretch.ONESHOTS]].equals("RAW")
+        check(io.github.fatyzzz.slice.core.FBeats.live("hooked fbeats pid=" + ProcessHandle.current().pid() + "\n")
+                && !io.github.fatyzzz.slice.core.FBeats.live("hooked pid=" + ProcessHandle.current().pid())
+                && !io.github.fatyzzz.slice.core.FBeats.live("hooked fbeats") && !io.github.fatyzzz.slice.core.FBeats.live("failed fbeats pid=1")
+                && !io.github.fatyzzz.slice.core.FBeats.live("hooked fbeats pid=x"), "F-Beats status");
+        check(Stretch.MODES[Stretch.DEFAULTS[Stretch.DRUM_LOOPS]].equals("F-Beats") && Stretch.MODES[Stretch.DEFAULTS[Stretch.ONESHOTS]].equals("RAW")
                 && Stretch.MODES[Stretch.DEFAULTS[Stretch.SONGS]].equals("Elastique Pro") && Stretch.MODES[Stretch.DEFAULTS[Stretch.STEMS]].equals("Elastique Pro")
                 && Stretch.MODES[Stretch.DEFAULTS[Stretch.MELODIC_LOOPS]].equals("Elastique Pro") && Stretch.DEFAULTS.length == Stretch.TYPES.length, "stretch defaults");
     }

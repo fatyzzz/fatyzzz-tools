@@ -15,7 +15,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * Windows: loads fatyzzz_engine.dll into the just-started audio engine with kernel32 through FFM
- * (OpenProcess, VirtualAllocEx, WriteProcessMemory, CreateRemoteThread(LoadLibraryW)).
+ * (OpenProcess, VirtualAllocEx, WriteProcessMemory, CreateRemoteThread(LoadLibraryW)). Same as engine-win/src/fz_inject.cpp.
  * Called from Hooks.start() after pb.start() when os.name starts with "Windows". Never throws.
  */
 final class WinInject {

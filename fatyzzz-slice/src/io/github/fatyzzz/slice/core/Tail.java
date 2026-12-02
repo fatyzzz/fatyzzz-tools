@@ -18,7 +18,7 @@ import java.util.List;
  *       Split by one question, does it have clear hits:
  *       <ul>
  *         <li>Clear hits (2 or more a second, counted on the full band or on the signal's first difference, so a stab
- *             over a held bass line counts): {@link #DRUM_LOOP} (BEATS_PLUS: Live-style Beats render of a slowed
+ *             over a held bass line counts): {@link #DRUM_LOOP} (PINGPONG: the slice end fills the gap of a slowed
  *             loop). Drum, stab, chord and plucked bass loops alike. Pack: every drum loop has 2.19 or more, the vocal
  *             loop 1.72, the long FX 0.18, so 2 sits in the gap.
  *         <li>No clear hits, with a low body (low-end share 25% or more: a held bass line; FX/vocals are 6% or
@@ -34,9 +34,8 @@ import java.util.List;
  * </ul>
  */
 public final class Tail {
-    /** BEATS_PLUS: fatyzzz Slice+'s render, saved as Ping-pong + grain size Large (plays as Ping-pong without that mod). */
-    public static final int NONE = 0, GRAIN = 1, PINGPONG = 2, BEATS_PLUS = 3, UNKNOWN = -1;
-    public static final String[] NAMES = {"None", "Grain", "Ping-pong", "Beats+"};
+    public static final int NONE = 0, GRAIN = 1, PINGPONG = 2, UNKNOWN = -1;
+    public static final String[] NAMES = {"None", "Grain", "Ping-pong"};
 
     static final double HOP = 0.005;
 
@@ -86,7 +85,7 @@ public final class Tail {
     static final double ONE_NOTE = 0.7, SOFT_VOICED = 0.6, SOFT_PUNCH = 8;
     static final double GROOVE_RATE = 3.5, GROOVE_PUNCH = 6.5, GROOVE_VOICED = 0.2, GROOVE_MID_HARM = 0.42;
     /** The tail for a loop with clear hits: change this one constant to give them NONE, GRAIN or PINGPONG instead. */
-    public static final int DRUM_LOOP = BEATS_PLUS;
+    public static final int DRUM_LOOP = PINGPONG;
 
     /**
      * What the pick looks at: seconds, hits (20 ms RMS), low-end energy share, T60 of the strongest hit's slice (s),
@@ -128,7 +127,7 @@ public final class Tail {
 
         /**
          * A drum loop by its hits that is played notes: plucked bass, stabs, piano, guitar. Tail keeps DRUM_LOOP for these
-         * (Beats+ suits any loop with clear hits); Stretch sends them to MELODIC (Elastique Pro), as Slice would chop
+         * (it suits any loop with clear hits); Stretch sends them to MELODIC (Elastique Pro), as Slice would chop
          * the notes. A fixed logistic score over the features: pitched (voiced, varying pitch) and held notes against
          * punch, rate, low body and steep rises; fitted on the tune half of the corpus's drum-loop picks
          * (held-out half: 155 of 224 melodic loops back, 43 of 591 drum loops lost).
@@ -335,7 +334,7 @@ public final class Tail {
         return 3 * (i25 - Math.max(0, i5)) * HOP;
     }
 
-    /** NONE, GRAIN, PINGPONG or BEATS_PLUS; UNKNOWN for a silent file. */
+    /** NONE, GRAIN or PINGPONG; UNKNOWN for a silent file. */
     public static int pick(Lf a) {
         return pick(features(a));
     }

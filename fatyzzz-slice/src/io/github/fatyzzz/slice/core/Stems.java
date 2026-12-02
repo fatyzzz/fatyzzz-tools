@@ -6,7 +6,7 @@ import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioSystem;
 
 /**
- * Is a file a stem (one part of a separated or exported song)? Auto modes keep stems out of Slice/Beats+: a whole song
+ * Is a file a stem (one part of a separated or exported song)? Auto modes keep stems out of Slice: a whole song
  * part cut at every onset falls apart, Elastique Pro stretches it cleanly. Same file in slice/ and audio-quantize/
  * (separate jars, Bitwig-free core); keep the two identical (AudioQuantSelfTest compares them).
  *

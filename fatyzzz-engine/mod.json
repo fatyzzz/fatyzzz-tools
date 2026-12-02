@@ -2,10 +2,10 @@
   "manifest_version": 2,
   "mod": {
     "id": "fatyzzz-engine",
-    "name": "Audio Editor: fatyzzz Beats+ Slice",
-    "version": "0.1.2",
+    "name": "Audio Editor: fatyzzz F-Beats Stretch",
+    "version": "0.1.5",
     "author": "fatyzzz",
-    "description": "Experimental. Adds Beats+ to the Tail menu of Slice-mode audio events: slowed-down slices keep the kick body and fill the gaps Beats-style, and projects still open without the mod as Ping-pong. Native engine part for macOS, Windows x64 and Linux x64.",
+    "description": "F-Beats: a time-stretch mode for drums and loops. Pick it in the Inspector under Mode > F-Beats (with fatyzzz Slice, imported drum loops get it on their own). It follows the onsets, leaves every hit untouched and keeps the low end clean, reversed clips included. Experimental: native engine part for macOS (Apple Silicon and Intel), Windows x64 and Linux x64. Projects opened without the mod play Bitwig's own hidden Stretch HD 24 mode instead.",
     "documentation": "readme"
   },
   "built_against": {
@@ -43,29 +43,41 @@
       "name": "iMb",
       "descriptor": "()V"
     },
-    "Lwz.XdI": {
+    "aPl.dNa": {
       "kind": "method",
-      "owner": "Lwz",
-      "name": "XdI",
-      "descriptor": "()LhlX;"
+      "owner": "aPl",
+      "name": "dNa",
+      "descriptor": "()Ljava/util/List;"
     },
-    "hlX.beI": {
+    "aPl.beI": {
       "kind": "method",
-      "owner": "hlX",
+      "owner": "aPl",
       "name": "beI",
-      "descriptor": "(LzJr;[Lcom/bitwig/ramona/core/WG;Lhtt;)LhlX;"
+      "descriptor": "(LdMt;)V"
     },
-    "Xc1.beI": {
+    "aPl.beI-2": {
       "kind": "method",
-      "owner": "Xc1",
+      "owner": "aPl",
       "name": "beI",
-      "descriptor": "(LpoA;)V"
+      "descriptor": "(LdMt;Ljava/lang/String;[Lj2X;)V"
     },
-    "Xc1.Anf": {
-      "kind": "field",
-      "owner": "Xc1",
-      "name": "Anf",
-      "descriptor": "I"
+    "dDu.k_": {
+      "kind": "method",
+      "owner": "dDu",
+      "name": "k_",
+      "descriptor": "(Ljava/lang/Object;)LJW;"
+    },
+    "dDu.l_": {
+      "kind": "method",
+      "owner": "dDu",
+      "name": "l_",
+      "descriptor": "(Ljava/lang/Object;)LJW;"
+    },
+    "dDu.iF_": {
+      "kind": "method",
+      "owner": "dDu",
+      "name": "iF_",
+      "descriptor": "()LJW;"
     }
   },
   "hooks": [
@@ -87,30 +99,69 @@
       }
     },
     {
-      "id": "tail-menu",
-      "target": "Lwz.XdI",
-      "transform": "REPLACE_INVOKE",
-      "match": {
-        "opcode": "INVOKESTATIC",
-        "target": "hlX.beI",
-        "occurrence": 1
-      },
+      "id": "fbeats-accept",
+      "target": "aPl.dNa",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
       "bridge": {
-        "method": "menu",
-        "descriptor": "(LzJr;[Lcom/bitwig/ramona/core/WG;Lhtt;)LhlX;",
+        "method": "accepted",
+        "descriptor": "(Ljava/util/List;)Ljava/util/List;",
         "args": []
       }
     },
     {
-      "id": "beats-plus-flag",
-      "target": "Xc1.beI",
-      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "id": "fbeats-menu",
+      "target": "aPl.beI",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "aPl.beI-2",
+        "occurrence": 1
+      },
       "bridge": {
-        "method": "flag",
-        "descriptor": "(LXc1;LpoA;)V",
+        "method": "group",
+        "descriptor": "(LaPl;LdMt;Ljava/lang/String;[Lj2X;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "fbeats-title",
+      "target": "dDu.k_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "title",
+        "descriptor": "(LJW;LdDu;Ljava/lang/Object;)LJW;",
         "args": [
           "this",
           "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-title-long",
+      "target": "dDu.l_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "titleLong",
+        "descriptor": "(LJW;LdDu;Ljava/lang/Object;)LJW;",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-button",
+      "target": "dDu.iF_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "button",
+        "descriptor": "(LJW;LdDu;)LJW;",
+        "args": [
+          "this"
         ]
       }
     }
@@ -120,6 +171,6 @@
     "class": "io.github.fatyzzz.engine.Hooks"
   },
   "opens": [
-    "Xc1.Anf"
+    "aPl.beI-2"
   ]
 }

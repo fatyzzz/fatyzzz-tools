@@ -1,28 +1,30 @@
 package io.github.fatyzzz.engine;
 
-import bitwig.obf.Lwz; // audio event Inspector section; XdI() builds the Tail dropdown
-import bitwig.obf.Xc1; // engine record of an audio event; beI(poA) packs Anf (bits 6-7 = tail in Slice mode)
-import bitwig.obf.hlX; // enum dropdown: static beI(zJr, WG[] items, htt accessor)
-import bitwig.obf.htt;
-import bitwig.obf.j2X; // warp mode, unz = Slice
-import bitwig.obf.kOT;
-import bitwig.obf.poA;
-import bitwig.obf.zJr;
+import bitwig.obf.aPl; // warp mode menu (clip Inspector, preferences)
+import bitwig.obf.dLy; // menu item
+import bitwig.obf.dMt; // a popup menu being built
+import bitwig.obf.j2X; // warp mode
+import bitwig.obf.dwF; // widget base; static Gef(Vyh, Supplier, boolean) binds a text
+import bitwig.obf.ATz; // constant text value: ATz.beI(String)
+import bitwig.obf.JW; // text value of a widget
+import bitwig.obf.dDu; // dropdown button base; k_/l_(Object) = title of a value, iF_() = title of the shown value
 import bml.api.Arg;
 import bml.api.Bml;
 import bml.api.Hook;
+import bml.api.Return;
 import bml.api.At;
 import bml.api.This;
-import com.bitwig.ramona.core.WG;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Loads our native library into the audio engine (ji.iMb() builds the engine's ProcessBuilder and starts it) and adds
- * Beats+ to the audio event Tail dropdown (see BeatsPlus).
+ * F-Beats to the warp mode menu.
  */
 public final class Hooks {
     private Hooks() {}
@@ -39,7 +41,7 @@ public final class Hooks {
     static final boolean SUPPORTED = PLATFORM != null;
 
     static {
-        if (!SUPPORTED) MOD.log("no native library for " + OS + " " + ARCH + ": Beats+ off, Bitwig stays stock");
+        if (!SUPPORTED) MOD.log("no native library for " + OS + " " + ARCH + ": F-Beats off, Bitwig stays stock");
     }
 
     @Hook(id = "engine-env", target = bitwig.obf.ji.class, method = "iMb", at = At.REPLACE_CALL,
@@ -89,25 +91,77 @@ public final class Hooks {
         return p;
     }
 
-    // Beats+ in the Tail dropdown (BeatsPlus): our items and accessor instead of kOT.values() + TXD
-    @Hook(id = "tail-menu", target = Lwz.class, method = "XdI", at = At.REPLACE_CALL, callOwner = hlX.class,
-            call = "beI(LzJr;[Lcom/bitwig/ramona/core/WG;Lhtt;)LhlX;", occurrence = 1)
-    public static hlX menu(zJr owner, WG[] items, htt stock) {
-        if (!SUPPORTED) return hlX.beI(owner, items, stock);
+    // F-Beats = hidden warp mode id 4 (j2X.MgQ, stock "Stretch HD 24"), rendered by our native library. Offered only
+    // while the library reports the mode as taken over; without it the menu is stock and such clips play stock HD 24.
+    static final j2X FBEATS = j2X.MgQ;
+
+    // accepted values of the warp mode menu: append ours
+    @Hook(id = "fbeats-accept", target = aPl.class, method = "dNa", at = At.WRAP_RETURN, allReturns = true)
+    public static List accepted(@Return List modes) {
         try {
-            return hlX.beI(owner, new WG[] {kOT.beI, kOT.Gef, kOT.sCA, BeatsPlus.ITEM}, new BeatsPlus.Access());
+            if (modes == null || modes.contains(FBEATS) || !fbeatsLive()) return modes;
+            List out = new ArrayList(modes);
+            out.add(FBEATS);
+            return out;
         } catch (Throwable t) {
-            MOD.log("Beats+ menu failed, stock Tail menu used", t);
-            return hlX.beI(owner, items, stock);
+            MOD.log("F-Beats accept failed, stock warp modes", t);
+            return modes;
         }
     }
 
-    @Hook(id = "beats-plus-flag", target = Xc1.class, method = "beI(LpoA;)V", at = At.BEFORE_RETURN)
-    public static void flag(@This Xc1 x, @Arg(0) poA a) {
+    // the menu: one more item after the GRANULAR group (added directly: the group helper drops unlicensed ids)
+    @Hook(id = "fbeats-menu", target = aPl.class, method = "beI(LdMt;)V", at = At.REPLACE_CALL, callOwner = aPl.class,
+            call = "beI(LdMt;Ljava/lang/String;[Lj2X;)V", occurrence = 1)
+    public static void group(aPl self, dMt menu, String title, j2X[] modes) {
+        self.beI(menu, title, modes);
         try {
-            if (a.jTs() == j2X.unz && BeatsPlus.marked(a.p1J()) && nativeHooked()) x.Anf |= 3 << 6;
+            if (!fbeatsLive()) return;
+            // what aPl.beI(dMt, j2X) does, with our title and description instead of the ones of id 4
+            dLy item = menu.beI("", () -> self.Heb(FBEATS));
+            dwF.Gef(item.GGt(), () -> "F-Beats", true);
+            dwF.Gef(item.Iba(), () -> "Slices at onsets, transients untouched (fatyzzz)", false);
         } catch (Throwable t) {
-            MOD.log("Beats+ flag failed, clip plays Ping-pong", t);
+            MOD.log("F-Beats menu item failed, stock warp menu", t);
+        }
+    }
+
+    // title of a value: menu item (k_/l_) and the closed dropdown (iF_); stock title of id 4 is "Stretch UHD"
+    @Hook(id = "fbeats-title", target = dDu.class, method = "k_(Ljava/lang/Object;)LJW;", at = At.WRAP_RETURN, allReturns = true)
+    public static JW title(@Return JW title, @This dDu self, @Arg(0) Object value) {
+        return ours(self, value) ? ATz.beI("F-Beats") : title;
+    }
+
+    @Hook(id = "fbeats-title-long", target = dDu.class, method = "l_(Ljava/lang/Object;)LJW;", at = At.WRAP_RETURN, allReturns = true)
+    public static JW titleLong(@Return JW title, @This dDu self, @Arg(0) Object value) {
+        return ours(self, value) ? ATz.beI("F-Beats") : title;
+    }
+
+    @Hook(id = "fbeats-button", target = dDu.class, method = "iF_()LJW;", at = At.WRAP_RETURN, allReturns = true)
+    public static JW button(@Return JW title, @This dDu self) {
+        try {
+            return self instanceof aPl && ours(self, self.Iba()) ? ATz.beI("F-Beats") : title;
+        } catch (Throwable t) {
+            return title;
+        }
+    }
+
+    private static boolean ours(dDu self, Object value) {
+        return value == FBEATS && self instanceof aPl && fbeatsLive();
+    }
+
+    static boolean fbeatsLive() {
+        return nativeHooked() && fbeats;
+    }
+
+    private static volatile boolean fbeats;
+
+    // "... pid=N" at the end of the status: is that process running
+    private static boolean alive(String status) {
+        int i = status.lastIndexOf("pid=");
+        try {
+            return i >= 0 && ProcessHandle.of(Long.parseLong(status.substring(i + 4).trim())).map(ProcessHandle::isAlive).orElse(false);
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 
@@ -135,10 +189,14 @@ public final class Hooks {
         boolean h = false;
         try {
             long t = injectedAt;
-            h = t != 0 && STATUS.lastModified() >= t - 1000 && Files.readString(STATUS.toPath()).startsWith("hooked");
+            String st = t != 0 ? Files.readString(STATUS.toPath()).trim() : "";
+            // written after the engine start, or by a process that is still running: the launch hook also sees other
+            // child processes, so injectedAt can be newer than the status of the engine that is in use
+            h = st.startsWith("hooked") && (STATUS.lastModified() >= t - 1000 || alive(st));
+            fbeats = h && st.contains("fbeats");
         } catch (Throwable ignored) {
         }
-        if (h != hooked) MOD.log("native render hook " + (h ? "live: Beats+ clips use it" : "not live: Beats+ clips play Ping-pong"));
+        if (h != hooked) MOD.log("native render hook " + (h ? "live: F-Beats clips use it" : "not live: F-Beats clips play stock HD 24"));
         hooked = h;
         checkedAt = now;
         return h;

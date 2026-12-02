@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Auto warp mode for a RAW event, from its decoded audio (mono, any rate): is the material percussive or chopped
- * (drum loops at any tempo, percussion, one-shots, vocal chops, stabs: Beats+) or sustained (sung phrases, pads,
+ * (drum loops at any tempo, percussion, one-shots, vocal chops, stabs: Slice) or sustained (sung phrases, pads,
  * strings, held synths: Elastique Pro)? How fast hits come doesn't matter. No Bitwig types.
  *
  * <p>Features, on a 5 ms grid with a 20 ms RMS window; a hit is the envelope rising 6 dB within 30 ms, above -26 dB
@@ -30,7 +30,7 @@ import java.util.List;
  * loops, breaks, one-shots, vocal chops, sung vocals, pads, from test-audio and the sample drive). The threshold (1.0
  * on the fitted logit, folded into B0) is the lowest that keeps every sustained group on the tune half at least as
  * right as the previous model. Percussive at score 0 or more, or dense: breaks with no room between hits (low decay,
- * no gaps) score low, so 4+ hits a second with 30 %+ fast attacks and little pitch is Beats+ whatever the score.
+ * no gaps) score low, so 4+ hits a second with 30 %+ fast attacks and little pitch is Slice whatever the score.
  * Tried and dropped (no gain on held-out): tonal and zero-crossing rate as score features, the plain hit rate.
  */
 public final class Material {
@@ -49,7 +49,7 @@ public final class Material {
         return B0 + W_DECAY * f.decay + W_GAPS * f.gaps + W_PUNCH * f.punch + W_FAST * f.fast + W_LOGDUR * Math.log(f.dur);
     }
 
-    /** Beats+ (true) or Elastique Pro (false). Silent or under 40 ms: a click, percussive. */
+    /** Slice (true) or Elastique Pro (false). Silent or under 40 ms: a click, percussive. */
     public static boolean percussive(float[] mono, int sr) {
         Features f = features(mono, sr);
         return f == null || percussive(f);

@@ -12,7 +12,6 @@ import bitwig.obf.Pws; // the editor selection
 import bitwig.obf.Nr3; // an audio event's content: af() onsets, bcT() warp markers, Anf() reversed
 import bitwig.obf.TKQ; // a selected audio event item; BZt() its event
 import bitwig.obf.XAe; // beI(D,false) Settings > Behavior > "Import / processing stretch mode" (pref default_stretch_mode)
-import bitwig.obf.Fyy; // grain size: sCA large (with Ping-pong: the Beats+ marker of fatyzzz-engine)
 import bitwig.obf.kOT; // slice tail: sCA pingpong
 import bitwig.obf.bYA; // audio quantize settings: kwH() onset sensitivity, Hqm() keep existing beat markers, qJX() humanize
 import bitwig.obf.dMS; // one onset: ie() seconds, beI() strength
@@ -33,6 +32,7 @@ import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Onset;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Params;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Point;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Timebase;
+import io.github.fatyzzz.audioquantize.core.FBeats;
 import io.github.fatyzzz.audioquantize.core.SliceCore;
 import io.github.fatyzzz.audioquantize.core.SliceCore.Slice;
 import io.github.fatyzzz.audioquantize.core.Stems;
@@ -173,9 +173,10 @@ final class AudioQuantizer {
 
     /**
      * The warp mode a RAW event gets. Bitwig default: as Bitwig's quantize, Settings > Behavior > Defaults > "Import /
-     * processing stretch mode" (Stretch unless changed). Slice (Beats+): Slice, tail Ping-pong, grain size Large (the
-     * fatyzzz-engine Beats+ marker): moved hits keep their attack, gaps are filled. Elastique Pro / Stretch / Repitch: always that.
-     * Auto: Beats+ for percussive or chopped audio, Elastique Pro for sustained (Material on the decoded file; the
+     * processing stretch mode" (Stretch unless changed). Slice: Slice, tail Ping-pong:
+     * moved hits keep their attack, gaps are filled. Elastique Pro / Stretch / Repitch: always that.
+     * F-Beats: fatyzzz-engine's mode when it is playing (FBeats.live), else Slice.
+     * Auto: F-Beats (else Slice) for percussive or chopped audio, Elastique Pro for sustained (Material on the decoded file; the
      * onset rate, AudioQuantCore.percussive, when the file can't be read); stems (Stems.reason) always Elastique Pro.
      */
     private static void rawMode(poA a, Nr3 content, double dur, Pws pws) {
@@ -188,12 +189,16 @@ final class AudioQuantizer {
             Boolean m = AudioMaterial.percussive(a, playing(a, pws));
             int n = content.af().beI().size();
             boolean perc = m != null ? m : AudioQuantCore.percussive(n, dur);
-            mode = perc ? Options.RAW_SLICE : Options.RAW_ELASTIQUE; // élastique Pro keeps vocals/pads cleaner than Stretch
-            LOG.log("Auto warp mode: " + (m != null ? "material" : n + " onset(s) in " + String.format("%.2f", dur) + " s") + " -> " + (perc ? "Beats+" : "Elastique Pro"));
+            boolean fb = perc && FBeats.live();
+            mode = fb ? Options.RAW_FBEATS : perc ? Options.RAW_SLICE : Options.RAW_ELASTIQUE; // élastique Pro keeps vocals/pads cleaner than Stretch
+            LOG.log("Auto warp mode: " + (m != null ? "material" : n + " onset(s) in " + String.format("%.2f", dur) + " s") + " -> " + (fb ? "F-Beats" : perc ? "Slice" : "Elastique Pro"));
         }
-        if (mode == Options.RAW_SLICE) {
+        if (mode == Options.RAW_FBEATS && FBeats.live()) { // hidden mode id 4, F-Beats only while fatyzzz-engine plays it
+            a.beI(j2X.MgQ);
+            return;
+        }
+        if (mode == Options.RAW_SLICE || mode == Options.RAW_FBEATS) {
             a.beI(j2X.unz);
-            content.Gef(Fyy.sCA);
             content.Gef(kOT.sCA);
             return;
         }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- *fatyzzz stretch for new audio*: every dropdown has **F-Beats**, and drum loops get it by default while the fatyzzz F-Beats Stretch mod is installed and running. Without it they get Slice as before. A dropdown you already changed keeps its choice.
+- *Tail for new audio*: Beats+ is gone, drum loops get Ping-pong. A saved Beats+ setting reads as Ping-pong.
+
 ## 0.1.4
 
 - Slice to Events with Fades no longer depends on a Bitwig split helper whose signature changes between builds, so it also loads on Bitwig 6.1 builds that have an older version of it.

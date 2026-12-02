@@ -28,7 +28,7 @@ Settings > Mods > fatyzzz Slice. The values are global; there is no per-clip blo
 - **Fixed fade (ms)**: the fade-out length in Fixed mode.
 - **Max fade (ms)**: the longest Auto fade, 20 ms by default.
 - **Transient envelope**: 100 is off, the default.
-- **Tail for new audio**: Auto (default), Beats+, Bitwig default, None, Grain, Ping-pong. See below.
+- **Tail for new audio**: Auto (default), Bitwig default, None, Grain, Ping-pong. See below.
 - **Debug log**: logs every planned envelope and every part of Slice to Events.
 - **fatyzzz stretch for new audio** (Settings > Behavior > Defaults, under Bitwig's *Import / processing stretch mode*): Off, Auto (default), then one dropdown per sound type. See below.
 
@@ -39,13 +39,13 @@ Bitwig's own Slice **Tail** setting in the Inspector is the same idea as Ableton
 Sets the Slice tail of audio as it is imported or dragged in from the browser or Finder. The tail is saved with the event and used whenever it is switched to Slice. Recording, copy and paste, duplicating and opening a project are not affected, so **events that already exist are never changed**. The change is part of the import's undo step.
 
 - **Auto** picks per file from its length, hits, low end and decay:
-  - Loops with clear hits (drums, stabs, plucked bass lines) and noisy grooves such as brushes and shakers: **Beats+**.
+  - Loops with clear hits (drums, stabs, plucked bass lines) and noisy grooves such as brushes and shakers: **Ping-pong**.
   - Loops without clear hits but with a strong low end, such as a held bass line: **Ping-pong**, so the sub keeps its phase.
   - Other loops without clear hits (pads, vocal phrases, drones, FX): **Grain**.
   - Ringing one-shots with a low body (kicks, 808s, bass): **Ping-pong**.
   - Other long ringing one-shots, held notes and soft sung words: **Grain**.
   - Short dry hits (hats, snares, percs, dry kicks): **None**.
-- **Beats+** is the tail of the **fatyzzz Beats+ Slice** mod, saved as Ping-pong with Large grain size. Without that mod enabled, those clips play as Ping-pong.
+- **Beats+** is gone (it was a tail of the old fatyzzz Beats+ Slice mod): drum loops get Ping-pong, which is what those clips played without that mod. A saved Beats+ setting reads as Ping-pong.
 - **Bitwig default** is Ping-pong for everything.
 - **Stems** are left out of Auto: files from a stem separation (Separate Stems, Demucs or Spleeter folders), or files of 30 s or more not named as loops that have a stem name (drums, vocals, bass, instrumental, stem...) and a same-length WAV/AIFF beside them, or of 60 s or more with one. They keep Bitwig's tail and play in Elastique Pro unless they came in RAW. A fixed Tail setting still applies to stems.
 - If the analysis takes longer than 200 ms, the pick is written when it's done, added to the import's undo step while that is still the latest one, else as its own small undo step, "Slice Tail for New Audio", and only if you haven't changed the tail meanwhile. A dragged file gets the late pick on the dropped event; in big multi-file drops it is written before Bitwig places the events, inside the drop's undo step. Files the decoder can't read keep Bitwig's default.
@@ -59,12 +59,13 @@ Bitwig gives every imported file the one *Import / processing stretch mode*. Wit
 |---|---|---|
 | Songs | Elastique Pro | 60 s or longer, not named a loop, not a stem |
 | Stems | Elastique Pro | stem separation output, a Stems or Construction Kit folder, a stem name with same-length files beside it |
-| Drum loops | Slice | loops with clear hits or a noisy groove, unless the hits are played notes |
+| Drum loops | F-Beats | loops with clear hits or a noisy groove, unless the hits are played notes |
 | Melodic loops & vocals | Elastique Pro | other loops: bass and 808 lines, synths, pads, chords, guitars, vocal loops, and short vocal or melodic phrases of 1 or 2 bars |
 | One-shots | RAW | hits, FX, chops, an 808 note, a single chord |
 
-- Each type has a dropdown: Bitwig default (leave the event as Bitwig made it), RAW, Repitch, Slice, Stretch, Stretch HD, Elastique, Elastique Pro, Elastique Eco.
-- The type comes from the same analysis as *Tail for new audio*, so the two always agree: a drum loop gets Slice and its Auto tail, a melodic loop isn't sliced.
+- Each type has a dropdown: Bitwig default (leave the event as Bitwig made it), RAW, Repitch, Slice, Stretch, Stretch HD, Elastique, Elastique Pro, Elastique Eco, F-Beats.
+- **F-Beats** is the stretch mode of the **fatyzzz F-Beats Stretch** mod. It is used only while that mod is installed and running in the audio engine; otherwise a type set to F-Beats gets Slice, so without the mod drum loops are Slice as before. A dropdown you already changed keeps its choice.
+- The type comes from the same analysis as *Tail for new audio*, so the two always agree: a drum loop gets F-Beats or Slice and its Auto tail, a melodic loop isn't sliced.
 - A short vocal or melodic loop (from about 1.3 s, no tempo in its name needed) counts as a loop when it is voiced, held, has two or more syllables or hits and still sounds at its end; a one-shot decays away. On the test corpus no drum one-shot becomes a loop.
 - On a test corpus of 2926 files the type is right for about 86 %. Vocals and pads have no type of their own: they sound like synth lines to the analysis.
 - Only new audio, as for the tail: existing events, opened projects, duplicates and pastes are never changed. The mode is changed only while the event still has Bitwig's import mode, so a caller that chose its own mode keeps it. A late pick goes into the import's undo step.

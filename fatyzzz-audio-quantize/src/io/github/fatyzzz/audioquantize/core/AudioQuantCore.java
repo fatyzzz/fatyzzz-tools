@@ -29,7 +29,7 @@ public final class AudioQuantCore {
      * (Stretch). Measured live on Bitwig's onsets (test/aq_auto.py): drum loops 4.2 to 8.7 a second (a 70 BPM hat
      * loop the fewest), vocal loops 0.5 to 3.2, pads 0.2 to 0.8. Bitwig scales onset strengths to the strongest, and
      * vocals and drums had the same spread there, so only the count helps. fatyzzz-slice's Auto tail
-     * (slice/core/Tail.java) was tried as the reference: it picks Beats+ for vocal loops too (fine for a tail, not
+     * (slice/core/Tail.java) was tried as the reference: it picks Slice for vocal loops too (fine for a tail, not
      * for this). A file under a quarter second counts as a quarter second, so a one-shot with one hit is percussive.
      * A sparse drum loop (half-time, under 3.6 onsets a second) gets Elastique Pro here, so it's only the fallback.
      */

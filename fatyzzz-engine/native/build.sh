@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p ../package
-clang++ -std=c++17 -O2 -Wall -Wextra -arch arm64 -dynamiclib -fno-exceptions -fno-rtti -DFATYZZZ_STAGE=${STAGE:-6} -Ithird_party -framework Accelerate \
+clang++ -std=c++17 -O2 -Wall -Wextra -arch arm64 -dynamiclib -fno-exceptions -fno-rtti -DFATYZZZ_STAGE=${STAGE:-6} -framework Accelerate \
   -o libfatyzzz_engine.dylib engine.cpp
 D=../package/libfatyzzz_engine.dylib
 if [ -f "$D" ] && lipo -archs "$D" | grep -q x86_64; then

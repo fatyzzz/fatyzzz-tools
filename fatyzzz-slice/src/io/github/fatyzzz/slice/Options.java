@@ -21,11 +21,11 @@ public final class Options implements PreferenceProvider {
     static volatile int maxFadeMs = clamp(STORE.getInt("max_fade_ms", 20), 2, 30);
     static volatile int envelope = clamp(STORE.getInt("envelope", 100), 0, 100);
     static volatile boolean debugLog = STORE.getBoolean("debug_log", false);
-    // Saved codes (kept from older versions): 0 Bitwig default, 1 None, 2 Grain, 3 Ping-pong, 4 Auto, 5 Beats+.
-    static final int TAIL_AUTO = 4, TAIL_BEATS_PLUS = 5;
-    static final String[] TAILS = {"Auto", "Beats+", "Bitwig default", "None", "Grain", "Ping-pong"};
-    private static final int[] TAIL_CODES = {TAIL_AUTO, TAIL_BEATS_PLUS, 0, 1, 2, 3}; // menu index -> saved code
-    static volatile int newTail = clamp(STORE.getInt("new_tail", TAIL_AUTO), 0, TAIL_BEATS_PLUS); // Bitwig's own default is Ping-pong for everything
+    // Saved codes (kept from older versions): 0 Bitwig default, 1 None, 2 Grain, 3 Ping-pong, 4 Auto. 5 was Beats+ (removed): read as Ping-pong.
+    static final int TAIL_AUTO = 4;
+    static final String[] TAILS = {"Auto", "Bitwig default", "None", "Grain", "Ping-pong"};
+    private static final int[] TAIL_CODES = {TAIL_AUTO, 0, 1, 2, 3}; // menu index -> saved code
+    static volatile int newTail = tailCode(STORE.getInt("new_tail", TAIL_AUTO)); // Bitwig's own default is Ping-pong for everything
 
     static final String[] STRETCH = {"Off", "Auto"};
     static volatile boolean stretch = STORE.getInt("new_stretch", 1) == 1; // Auto by default: the user asked for it on
@@ -44,9 +44,13 @@ public final class Options implements PreferenceProvider {
         return fallback;
     }
 
-    /** The fixed tail (Tail.NONE..BEATS_PLUS) of a non-Auto, non-default setting. */
+    static int tailCode(int saved) {
+        return saved == 5 ? 3 : clamp(saved, 0, TAIL_AUTO);
+    }
+
+    /** The fixed tail (Tail.NONE..PINGPONG) of a non-Auto, non-default setting. */
     static int fixedTail(int code) {
-        return code == TAIL_BEATS_PLUS ? Tail.BEATS_PLUS : code - 1;
+        return code - 1;
     }
 
     private static int tailIndex() {

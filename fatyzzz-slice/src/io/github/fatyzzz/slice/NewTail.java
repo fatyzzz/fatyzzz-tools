@@ -1,10 +1,9 @@
 package io.github.fatyzzz.slice;
 
-import bitwig.obf.Fyy; // grain size: sCA large (with Ping-pong: the Beats+ marker of fatyzzz-engine)
-import bitwig.obf.Nr3; // an audio event's content: xDy() slice tail, Gef(kOT) set it (what the Inspector's Tail menu calls), Gef(Fyy) grain size
+import bitwig.obf.Nr3; // an audio event's content: xDy() slice tail, Gef(kOT) set it (what the Inspector's Tail menu calls)
 import bitwig.obf.drf; // EO().asyncExec: Bitwig's UI thread
 import bitwig.obf.ffm; // the sample file being inserted: beI() its path, sCA() its loaded sample
-import bitwig.obf.j2X; // stretch mode: beI RAW, Gef Stretch, sCA Stretch HD, BBg Repitch, unz Slice, ymo Elastique Pro, scr Elastique, wGt Elastique Eco
+import bitwig.obf.j2X; // stretch mode: beI RAW, Gef Stretch, sCA Stretch HD, BBg Repitch, unz Slice, ymo Elastique Pro, scr Elastique, wGt Elastique Eco, MgQ hidden id 4 (F-Beats)
 import bitwig.obf.kOT; // slice tail: beI none, Gef grain, sCA pingpong (Bitwig's default for new content)
 import bitwig.obf.XAe; // beI(D,false): Settings > Behavior > Import / processing stretch mode
 import bitwig.obf.poA; // an audio event
@@ -12,6 +11,7 @@ import com.bitwig.base.io.Lpf; // a path: beI() the file, MgQ() the entry inside
 import com.bitwig.flt.document.core.iface.bMt;
 import com.bitwig.ramona.core.dEy;
 import com.bitwig.ramona.core.ytz;
+import io.github.fatyzzz.slice.core.FBeats;
 import io.github.fatyzzz.slice.core.Stems;
 import io.github.fatyzzz.slice.core.Stretch;
 import io.github.fatyzzz.slice.core.Tail;
@@ -49,16 +49,14 @@ final class NewTail {
     private NewTail() {}
 
     static final long WAIT_MS = 200;
-    private static final kOT[] KOT = {kOT.beI, kOT.Gef, kOT.sCA, kOT.sCA}; // indexed by Tail.NONE / GRAIN / PINGPONG / BEATS_PLUS
+    private static final kOT[] KOT = {kOT.beI, kOT.Gef, kOT.sCA}; // indexed by Tail.NONE / GRAIN / PINGPONG
 
-    /** Writes a tail; Beats+ also sets grain size Large (the engine mod's marker, written directly: separate mods). */
     private static void set(Nr3 c, int t) {
-        if (t == Tail.BEATS_PLUS) c.Gef(Fyy.sCA);
         c.Gef(KOT[t]);
     }
 
     /** Bitwig's j2X per Stretch.MODES entry; null = Bitwig default (leave the event's mode). */
-    private static final j2X[] J2X = {null, j2X.beI, j2X.BBg, j2X.unz, j2X.Gef, j2X.sCA, j2X.scr, j2X.ymo, j2X.wGt};
+    private static final j2X[] J2X = {null, j2X.beI, j2X.BBg, j2X.unz, j2X.Gef, j2X.sCA, j2X.scr, j2X.ymo, j2X.wGt, j2X.MgQ};
 
     /**
      * Stretch mode for new audio: the mode the settings give this type, or null to leave the event as Bitwig made it
@@ -68,6 +66,7 @@ final class NewTail {
     static j2X stretchFor(poA a, int type) {
         if (!Options.stretch || type < 0) return null;
         j2X m = J2X[Options.stretchModes[type]];
+        if (m == j2X.MgQ && !FBeats.live()) m = j2X.unz; // F-Beats (hidden mode id 4) only while fatyzzz-engine plays it, else Slice
         return m == null || a.jTs() != XAe.beI(0, false) ? null : m;
     }
 
@@ -103,7 +102,7 @@ final class NewTail {
             if (byName != Stretch.UNKNOWN) {
                 stretch(a, byName, f, stem != null ? stem : "60 s or longer, not named a loop");
                 if (stem == null && autoTail) tailJob(a, c, f, src, false); // a song: Bitwig's mode decided, the tail still by its audio
-                return; // a stem: Bitwig's tail stays (no Beats+/Grain on a whole song part)
+                return; // a stem: Bitwig's tail stays (no Grain on a whole song part)
             }
         } else if (stem != null && autoTail) { // Stretch off: as before, a warped stem plays in Elastique Pro, tail left as Bitwig's
             j2X was = a.jTs();
@@ -191,7 +190,7 @@ final class NewTail {
     private static void late(poA a, Nr3 c, kOT stock, int k, File f) {
         try {
             log(k, c, f);
-            if (k < 0 || (k != Tail.BEATS_PLUS && KOT[k] == stock) || c.xDy() != stock) return; // chosen by hand
+            if (k < 0 || KOT[k] == stock || c.xDy() != stock) return; // chosen by hand
             write(a, c, () -> set(c, k));
         } catch (Throwable t) {
             SliceHooks.LOG.log("Slice tail for new audio failed, Bitwig's default kept", t);

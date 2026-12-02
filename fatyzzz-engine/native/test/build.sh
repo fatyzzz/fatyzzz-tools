@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds ./harness: the native Beats+ render (../engine.cpp, ../beats.h) with mocked host functions, offline.
+# Builds ./fbh: the F-Beats render (../fbeats.h, ../fbeats_rev.h) offline, wav -> blocks -> wav (see fbh.cpp).
 set -e
 cd "$(dirname "$0")"
-clang++ -std=c++17 -O2 -arch arm64 -fno-exceptions -fno-rtti -I../third_party -framework Accelerate -o harness harness.cpp
-echo "HARNESS_OK $(pwd)/harness"
+clang++ -std=c++17 -O2 -arch arm64 -fno-exceptions -fno-rtti -framework Accelerate -o fbh fbh.cpp
+echo "HARNESS_OK $(pwd)/fbh"

@@ -25,9 +25,9 @@ public final class Options implements PreferenceProvider {
     static volatile int method = clamp(STORE.getInt("method", 0), 0, 1); // 0 = warp, 1 = slice
     static volatile int fadeMs = clamp(STORE.getInt("fade_ms", 2), 0, 20);
     // Stored codes stay as they were saved; Auto came later and is shown first (RAW_CODES maps menu index to code).
-    static final int RAW_BITWIG = 0, RAW_SLICE = 1, RAW_STRETCH = 2, RAW_REPITCH = 3, RAW_AUTO = 4, RAW_ELASTIQUE = 5;
-    static final int[] RAW_CODES = {RAW_AUTO, RAW_BITWIG, RAW_SLICE, RAW_ELASTIQUE, RAW_STRETCH, RAW_REPITCH};
-    static volatile int rawMode = clamp(STORE.getInt("raw_mode", RAW_AUTO), 0, RAW_ELASTIQUE);
+    static final int RAW_BITWIG = 0, RAW_SLICE = 1, RAW_STRETCH = 2, RAW_REPITCH = 3, RAW_AUTO = 4, RAW_ELASTIQUE = 5, RAW_FBEATS = 6;
+    static final int[] RAW_CODES = {RAW_AUTO, RAW_BITWIG, RAW_SLICE, RAW_FBEATS, RAW_ELASTIQUE, RAW_STRETCH, RAW_REPITCH};
+    static volatile int rawMode = clamp(STORE.getInt("raw_mode", RAW_AUTO), 0, RAW_FBEATS);
 
     private static int rawIndex() {
         for (int i = 0; i < RAW_CODES.length; i++) if (RAW_CODES[i] == rawMode) return i;
@@ -56,7 +56,7 @@ public final class Options implements PreferenceProvider {
                 .value(() -> enabled, v -> { enabled = v; STORE.putBoolean("enabled", v); });
         p.choice("method", "Method", "Warp", "Slice").in(s)
                 .value(() -> method, v -> { method = clamp(v, 0, 1); STORE.putInt("method", method); });
-        p.choice("raw_mode", "Warp mode for RAW events", "Auto", "Bitwig default", "Beats+", "Elastique Pro", "Stretch", "Repitch").in(s)
+        p.choice("raw_mode", "Warp mode for RAW events", "Auto", "Bitwig default", "Slice", "F-Beats", "Elastique Pro", "Stretch", "Repitch").in(s)
                 .value(Options::rawIndex, v -> { rawMode = RAW_CODES[clamp(v, 0, RAW_CODES.length - 1)]; STORE.putInt("raw_mode", rawMode); });
         p.number("fade_ms", "Slice fades ms", 0, 20).wholeNumbers().in(s)
                 .value(() -> fadeMs, v -> { fadeMs = clamp(v, 0, 20); STORE.putInt("fade_ms", fadeMs); });

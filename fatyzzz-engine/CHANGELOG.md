@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- New: **F-Beats**, a time-stretch mode for drums and loops in the Stretch mode menu (Inspector > Mode > F-Beats). It follows the onsets, plays every hit untouched, keeps the low end clean and works on reversed clips. macOS Apple Silicon (tested live), Intel Macs, Windows x64 and Linux x64 (checked against the engine files of Bitwig 6.1 to 6.1.10, not run live).
+- The mod is now called *fatyzzz F-Beats Stretch*.
+- Removed: **Beats+** in the Tail menu. Projects that used it open as before and those clips play Bitwig's Ping-pong tail.
+- Without the mod, F-Beats clips play Bitwig's own hidden Stretch HD 24 mode.
+
 ## 0.1.2
 
 - On a Bitwig build without a shipped map, the engine map is now built when the engine starts and kept on disk, so the next start reuses it. macOS (Apple Silicon and Intel), Windows x64 and Linux x64.
