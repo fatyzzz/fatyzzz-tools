@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- The mod is now called *fatyzzz Stretch*. **F-Beats** lives here: the mode's item in the Stretch mode menu and its name come from this mod, shown while fatyzzz Engine reports it as running.
+- Requires fatyzzz Engine 0.1.6 (the native part of F-Beats).
+
 ## 0.1.5
 
 - *fatyzzz stretch for new audio*: every dropdown has **F-Beats**, and drum loops get it by default while the fatyzzz F-Beats Stretch mod is installed and running. Without it they get Slice as before. A dropdown you already changed keeps its choice.

@@ -1,5 +1,12 @@
 package io.github.fatyzzz.slice;
 
+import bitwig.obf.ATz; // constant text value: ATz.beI(String)
+import bitwig.obf.JW; // text value of a widget
+import bitwig.obf.aPl; // warp mode menu (clip Inspector, preferences)
+import bitwig.obf.dDu; // dropdown button base; k_/l_(Object) = title of a value, iF_() = title of the shown value
+import bitwig.obf.dLy; // menu item
+import bitwig.obf.dMt; // a popup menu being built
+import bitwig.obf.dwF; // widget base; static Gef(Vyh, Supplier, boolean) binds a text
 import bitwig.obf.CaY; // one event's playback piece (see SliceEnv)
 import bitwig.obf.EPz; // builds the engine's event list; beI(List,CaY,poA,DDDI) = an audio event's expression envelopes
 import bitwig.obf.Tl;
@@ -15,6 +22,8 @@ import bml.api.Hook;
 import bml.api.Return;
 import bml.api.This;
 import com.bitwig.ramona.core.ytz;
+import io.github.fatyzzz.slice.core.FBeats;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -128,5 +137,73 @@ public final class SliceHooks {
         } catch (Throwable t) {
             LOG.log("Slice tail for new audio: tracking a copy failed", t);
         }
+    }
+
+    // ---- F-Beats in the warp mode menu ----
+    // F-Beats is the hidden warp mode id 4 (j2X.MgQ, stock "Stretch HD 24") rendered by fatyzzz-engine's native
+    // library. It is offered only while that library reports the mode as taken over (FBeats.live); otherwise the menu
+    // is stock and such clips play stock HD 24.
+
+    static final j2X FBEATS = j2X.MgQ;
+
+    /** fatyzzz-engine 0.1.5 added the item itself; from 0.1.6 it sets this property and leaves the menu to us. */
+    static boolean on() {
+        return System.getProperty("fatyzzz.engine.runtime") != null && FBeats.live();
+    }
+
+    // accepted values of the warp mode menu: append ours
+    @Hook(id = "fbeats-accept", target = aPl.class, method = "dNa", at = At.WRAP_RETURN, allReturns = true)
+    public static List accepted(@Return List modes) {
+        try {
+            if (modes == null || modes.contains(FBEATS) || !on()) return modes;
+            List out = new ArrayList(modes);
+            out.add(FBEATS);
+            return out;
+        } catch (Throwable t) {
+            LOG.log("F-Beats accept failed, stock warp modes", t);
+            return modes;
+        }
+    }
+
+    // the menu: one more item after the GRANULAR group, which is right before the SPECTRAL group's call (added
+    // directly: the group helper drops unlicensed ids). Not the GRANULAR call itself: fatyzzz-engine 0.1.5 replaces it.
+    @Hook(id = "fbeats-menu", target = aPl.class, method = "beI(LdMt;)V", at = At.REPLACE_CALL, callOwner = aPl.class,
+            call = "beI(LdMt;Ljava/lang/String;[Lj2X;)V", occurrence = 2)
+    public static void group(aPl self, dMt menu, String title, j2X[] modes) {
+        try {
+            if (on()) {
+                // what aPl.beI(dMt, j2X) does, with our title and description instead of the ones of id 4
+                dLy item = menu.beI("", () -> self.Heb(FBEATS));
+                dwF.Gef(item.GGt(), () -> "F-Beats", true);
+                dwF.Gef(item.Iba(), () -> "Slices at onsets, transients untouched (fatyzzz)", false);
+            }
+        } catch (Throwable t) {
+            LOG.log("F-Beats menu item failed, stock warp menu", t);
+        }
+        self.beI(menu, title, modes);
+    }
+
+    // title of a value: menu item (k_/l_) and the closed dropdown (iF_); stock title of id 4 is "Stretch UHD"
+    @Hook(id = "fbeats-title", target = dDu.class, method = "k_(Ljava/lang/Object;)LJW;", at = At.WRAP_RETURN, allReturns = true)
+    public static JW title(@Return JW title, @This dDu self, @Arg(0) Object value) {
+        return ours(self, value) ? ATz.beI("F-Beats") : title;
+    }
+
+    @Hook(id = "fbeats-title-long", target = dDu.class, method = "l_(Ljava/lang/Object;)LJW;", at = At.WRAP_RETURN, allReturns = true)
+    public static JW titleLong(@Return JW title, @This dDu self, @Arg(0) Object value) {
+        return ours(self, value) ? ATz.beI("F-Beats") : title;
+    }
+
+    @Hook(id = "fbeats-button", target = dDu.class, method = "iF_()LJW;", at = At.WRAP_RETURN, allReturns = true)
+    public static JW button(@Return JW title, @This dDu self) {
+        try {
+            return self instanceof aPl && ours(self, self.Iba()) ? ATz.beI("F-Beats") : title;
+        } catch (Throwable t) {
+            return title;
+        }
+    }
+
+    private static boolean ours(dDu self, Object value) {
+        return value == FBEATS && self instanceof aPl && on();
     }
 }

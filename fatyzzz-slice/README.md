@@ -1,8 +1,40 @@
-# Audio Editor: fatyzzz Slice
+# fatyzzz Stretch
 
-Takes the clicks and thumps out of Bitwig's **Slice** stretch mode, kicks and bass included, and adds a **Transient Envelope** like Ableton's Beats mode. Playback only: the project is not changed. Also adds **Slice to Events with Fades** to the audio event right-click menu, and picks a Slice tail for newly imported audio.
+**F-Beats**, a time-stretch mode for drums and loops, in Bitwig's own Stretch mode menu (with fatyzzz Engine). Also
+takes the clicks and thumps out of Bitwig's **Slice** mode, adds a **Transient Envelope** and **Slice to Events with
+Fades**, and gives new audio a stretch mode and Slice tail by sound type. Playback only: the project is not changed.
 
-## How it works
+## F-Beats
+
+**F-Beats** is a time-stretch mode for drums and loops. Select an audio event or clip and pick **F-Beats** in the
+Inspector's **Mode** menu (it sits right after the granular modes). Imported drum loops get it on their own (see
+"Stretch mode for new audio").
+
+It needs the **fatyzzz Engine** mod (`fatyzzz-engine`, 0.1.6 or newer), which carries the native part that renders
+it. This mod adds the menu item and its name, and only while the engine reports F-Beats as running. Without it, or
+on a system or Bitwig build it does not cover, the menu is stock and everything else in this mod works as before.
+
+- Every hit plays its attack untouched, at the right time (it follows the event's onsets, like Slice).
+- The low end (below 180 Hz) is never smeared: it is one continuous signal, shortened or lengthened by whole periods
+  where the splice is least audible, so kicks and bass keep their body and pitch.
+- Mids and highs are stretched between the hits by a phase vocoder that keeps tonal partials and fills long stretches
+  with shaped noise instead of metallic ringing.
+
+**Reverse** works: each slice is stretched forward and then played backwards. After a jump a reversed clip needs a
+moment (a few ms of silence) before the first slice.
+
+**CPU:** about 1 to 2 % of one core per playing stereo clip on Apple M-series. Not measured on an x86-64 CPU yet.
+
+**Range:** stretch and pitch each between 1/4x and 4x. Outside that the clip plays repitched instead of stretched.
+
+**Platforms:** macOS Apple Silicon is tested live. Intel Macs, Windows x64 and Linux x64 are included and checked
+against the engine files of Bitwig 6.1 to 6.1.10, but not run in a live Bitwig yet (see fatyzzz Engine's README).
+
+**Without the mods:** F-Beats is saved as Bitwig's own hidden mode *Stretch HD 24 bands*. A project opened without
+them plays that stock mode: it sounds different, nothing breaks. With them on, every clip in that hidden mode is
+F-Beats.
+
+## Slice declick: how it works
 
 Slice mode plays every slice unstretched from its onset and switches to the next slice at the next slot. When the tempo doesn't match the file, a slice is either cut while it still sounds (sped up) or runs out before the next one (slowed down). Both are hard edges, and a short fixed fade cuts a kick's low end mid-cycle, which thumps.
 
@@ -22,7 +54,7 @@ The file is decoded once in the background. Until then, the first play after loa
 
 ## Settings
 
-Settings > Mods > fatyzzz Slice. The values are global; there is no per-clip block in the Inspector.
+Settings > Mods > fatyzzz Stretch. The values are global; there is no per-clip block in the Inspector.
 
 - **Slice declick**: Off, Auto (default), Fixed.
 - **Fixed fade (ms)**: the fade-out length in Fixed mode.
@@ -64,7 +96,7 @@ Bitwig gives every imported file the one *Import / processing stretch mode*. Wit
 | One-shots | RAW | hits, FX, chops, an 808 note, a single chord |
 
 - Each type has a dropdown: Bitwig default (leave the event as Bitwig made it), RAW, Repitch, Slice, Stretch, Stretch HD, Elastique, Elastique Pro, Elastique Eco, F-Beats.
-- **F-Beats** is the stretch mode of the **fatyzzz F-Beats Stretch** mod. It is used only while that mod is installed and running in the audio engine; otherwise a type set to F-Beats gets Slice, so without the mod drum loops are Slice as before. A dropdown you already changed keeps its choice.
+- **F-Beats** is this mod's own mode (above). It is used only while fatyzzz Engine is installed and running in the audio engine; otherwise a type set to F-Beats gets Slice, so without it drum loops are Slice as before. A dropdown you already changed keeps its choice.
 - The type comes from the same analysis as *Tail for new audio*, so the two always agree: a drum loop gets F-Beats or Slice and its Auto tail, a melodic loop isn't sliced.
 - A short vocal or melodic loop (from about 1.3 s, no tempo in its name needed) counts as a loop when it is voiced, held, has two or more syllables or hits and still sounds at its end; a one-shot decays away. On the test corpus no drum one-shot becomes a loop.
 - On a test corpus of 2926 files the type is right for about 86 %. Vocals and pads have no type of their own: they sound like synth lines to the analysis.
@@ -82,7 +114,7 @@ Bitwig gives every imported file the one *Import / processing stretch mode*. Wit
 
 ## Requires
 
-action-menu-composition-framework, notifications-framework, preferences-composition-framework. The frameworks ship with Patchbay.
+fatyzzz-engine 0.1.6 or newer (the native part of F-Beats), action-menu-composition-framework, notifications-framework, preferences-composition-framework. The frameworks ship with Patchbay.
 
 Self-test: `fatyzzz-slice/test/run.sh` (offline, no Bitwig, needs JDK 25).
 

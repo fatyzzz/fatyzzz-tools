@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- The mod is now *fatyzzz Engine*: only the native audio-engine runtime. The F-Beats menu item moved to *fatyzzz Stretch* (fatyzzz-slice 0.1.6); install or update it to pick F-Beats. Nothing changed in the sound.
+
 ## 0.1.5
 
 - New: **F-Beats**, a time-stretch mode for drums and loops in the Stretch mode menu (Inspector > Mode > F-Beats). It follows the onsets, plays every hit untouched, keeps the low end clean and works on reversed clips. macOS Apple Silicon (tested live), Intel Macs, Windows x64 and Linux x64 (checked against the engine files of Bitwig 6.1 to 6.1.10, not run live).

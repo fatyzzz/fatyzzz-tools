@@ -26,8 +26,8 @@ Each release also has one ZIP per mod, `<mod-id>-<version>.zip`, the same file f
 | [Audio Editor: fatyzzz Transients](fatyzzz-transients/) | 0.1.0 | Tunable onset detector used by onset markers, slicing and audio quantize. |
 | [Audio Editor: fatyzzz Tempo](fatyzzz-tempo/) | 0.1.3 | Whole-BPM tempo detection for loops, from tags, file and folder names or onsets; tempo maps for songs with tempo changes, as warp markers or as the project's tempo (Set Project Tempo from Track). |
 | [Audio Editor: fatyzzz Trim](fatyzzz-trim/) | 0.1.2 | Removes the MP3/AAC encoder gap on import; Trim Silence actions. |
-| [Audio Editor: fatyzzz Slice](fatyzzz-slice/) | 0.1.5 | Click-free slice joins, a per-slice Transient Envelope, Slice to Events with Fades, and a stretch mode for new audio by sound type (F-Beats for drum loops with the F-Beats mod). |
-| [Audio Editor: fatyzzz F-Beats Stretch](fatyzzz-engine/) | 0.1.5 | Experimental: **F-Beats**, a stretch mode for drums and loops (Inspector > Mode > F-Beats) that keeps hits and low end intact. macOS Apple Silicon tested live; Intel Mac, Windows x64 and Linux x64 included, checked against the engine files, not run live. |
+| [Audio Editor: fatyzzz Stretch](fatyzzz-slice/) | 0.1.6 | **F-Beats**, a stretch mode for drums and loops (Inspector > Mode > F-Beats, needs fatyzzz Engine) that keeps hits and low end intact. Also click-free Slice joins, a per-slice Transient Envelope, Slice to Events with Fades, and a stretch mode for new audio by sound type. |
+| [Audio Editor: fatyzzz Engine](fatyzzz-engine/) | 0.1.6 | Experimental: the native audio-engine runtime of these mods; currently it renders F-Beats for fatyzzz Stretch. macOS Apple Silicon tested live; Intel Mac, Windows x64 and Linux x64 included, checked against the engine files, not run live. |
 | [Arranger: fatyzzz Default Track](fatyzzz-default-track/) | 0.1.2 | Experimental: new empty tracks get the track preset you chose, colored like their group or the track above. |
 | [Interface: fatyzzz Trackpad](fatyzzz-trackpad/) | 0.1.0 | Scroll on the Mac trackpad to change knobs, faders and number fields; Option + pinch zooms vertically. macOS only. |
 | [Other: fatyzzz Devtools](fatyzzz-devtools/) | 0.1.0-dev.1 | Experimental, for mod developers: lets a local script drive Bitwig for automated tests. Off by default. |
@@ -37,8 +37,8 @@ Each folder has a README with where to find the mod in Bitwig, its settings and 
 ## Requirements
 
 - Bitwig Studio 6.1.x with Patchbay. Built and tested on Bitwig Studio 6.1.7 for macOS.
-- Windows and Linux should work through Patchbay's name maps but are untested, F-Beats Stretch included (below). Trackpad is macOS only.
-- F-Beats Stretch ships a native library for the audio engine: tested live on macOS Apple Silicon. The Intel Mac,
+- Windows and Linux should work through Patchbay's name maps but are untested, fatyzzz Engine included (below). Trackpad is macOS only.
+- fatyzzz Engine ships a native library for the audio engine: tested live on macOS Apple Silicon. The Intel Mac,
   Windows x64 and Linux x64 libraries are checked against the engine files of Bitwig 6.1 to 6.1.10 but have not
   been run in a live Bitwig; on a build they do not recognise they leave the engine stock.
 
@@ -53,7 +53,7 @@ tools/package.sh fatyzzz-transients    # -> dist/fatyzzz-transients-0.1.0.zip
 tools/install.sh fatyzzz-transients    # copy a build into your Patchbay install for testing
 ```
 
-Build mods that others depend on first (fatyzzz-transients before tempo and trim). For F-Beats Stretch run
+Build mods that others depend on first (fatyzzz-transients before tempo and trim, fatyzzz-engine before fatyzzz-slice). For fatyzzz Engine run
 `fatyzzz-engine/native/build.sh` before `tools/build.sh fatyzzz-engine` (it builds the Apple Silicon library; the
 Windows, Linux and Intel libraries come prebuilt in the release zip). Most mods have an offline self-test in
 `<mod>/test/run.sh`.

@@ -1,9 +1,14 @@
-# Audio Editor: fatyzzz F-Beats Stretch
+# fatyzzz Engine
 
-**F-Beats** is a time-stretch mode for drums and loops. Select an audio event or clip and pick **F-Beats** in the Inspector's **Mode** menu. With **fatyzzz Slice** installed, imported drum loops get it on their own.
+The native audio-engine runtime of the fatyzzz mods. It loads a small library into Bitwig's audio engine process,
+hooks what it can verify there and writes down what it hooked. It adds nothing to Bitwig's UI by itself: other mods
+show what it offers.
 
-**Experimental.** It ships a native library for Bitwig's audio engine. Bitwig Studio 6.1 to 6.1.10; the native part
-checks the engine it lands in and stays out (stock Bitwig) on any build it doesn't recognise.
+**What it powers now:** the **F-Beats** stretch mode of **fatyzzz Stretch** (`fatyzzz-slice`). Install that mod to get
+F-Beats in the Stretch mode menu. More native features will be added here.
+
+**Experimental.** Bitwig Studio 6.1 to 6.1.10; the library checks the engine it lands in and stays out (stock Bitwig)
+on any build it doesn't recognise.
 
 | Platform | Status |
 |---|---|
@@ -17,43 +22,18 @@ it replaces and passes all of its safety checks on the real engine binary, and t
 as the Apple Silicon build (difference below -78 dB on the test loop). It has not been heard in a running Bitwig on
 those systems yet. If something is off there, use the kill switch below and tell me.
 
-On any other system the mod does nothing at all: the menu stays stock and nothing native is loaded.
+On any other system the mod does nothing at all: nothing native is loaded.
 
-## F-Beats
-The audio event's **Stretch mode** menu gets one more item, **F-Beats**, right after the granular modes. It is our
-own time-stretch for drums and loops, made to keep hits intact when a clip is slowed down or sped up:
+## F-Beats (native part)
+The library takes over Bitwig's hidden warp mode *Stretch HD 24 bands* (id 4) and renders F-Beats in its place. What
+F-Beats is and how to use it: see fatyzzz Stretch. With this mod alone (no fatyzzz Stretch 0.1.6 or newer) the mode
+is not in the menu, but clips already set to it still play F-Beats. Without this mod they play the stock hidden mode.
 
-- every hit plays its attack untouched, at the right time (it follows the event's onsets, like Slice);
-- the low end (below 180 Hz) is never smeared: it is one continuous signal, shortened or lengthened by whole periods
-  where the splice is least audible, so kicks and bass keep their body and pitch;
-- mids and highs are stretched between the hits by a phase vocoder that keeps tonal partials and fills long stretches
-  with shaped noise instead of metallic ringing.
-
-**Reverse** works: each slice is stretched forward and then played backwards, so a reversed clip sounds like the
-stretched clip turned round. After a jump a reversed clip needs a moment (a few ms of silence) before the first slice.
-
-**CPU:** about 1 to 2 % of one core per playing stereo clip on Apple M-series, spread evenly over the audio blocks.
-On Windows, Linux and Intel Macs it uses a plain built-in FFT instead of Apple's Accelerate, which costs about a
-quarter more on the same machine; it has not been measured on an x86-64 CPU yet.
-
-**Range:** stretch and pitch each between 1/4x and 4x. Outside that the clip plays repitched instead of stretched.
-A tempo change reaches the sound up to about two slices later.
-
-**Without the mod:** F-Beats is saved as Bitwig's own hidden mode *Stretch HD 24 bands* (`STRETCH_SUBBANDS_24`).
-A project opened without the mod, on a system the mod does not cover, or with the native part off plays that stock
-mode: it sounds different, nothing breaks. With the mod on, every clip in that hidden mode is F-Beats.
-
-The item only shows up while the native part reports the mode as taken over (`status` file says `hooked fbeats`).
-
-## Beats+ is gone
-Earlier versions added **Beats+** to the Tail menu of Slice-mode events. It is removed: F-Beats replaces it.
-Beats+ was saved as Tail = Ping-pong plus Grain size = Large, so projects that used it open as before and those
-clips now play Bitwig's stock **Ping-pong** tail, with or without the mod. Switch them to F-Beats by hand if you
-want the new stretch.
+Beats+ (a Slice tail of versions before 0.1.5) is gone; clips saved with it play Bitwig's stock Ping-pong tail.
 
 ## How it works
-- Java side: adds the F-Beats item and its title to the Stretch mode menu, but only while the native part reports
-  itself live (its `status` file, see below).
+- Java side: starts the engine with the library loaded. Nothing else.
+- The library writes a `status` file (below): `hooked fbeats pid=N` when F-Beats is in place. fatyzzz Stretch reads it.
 - Native side: loaded into Bitwig's audio engine process when Bitwig starts it.
   - macOS: `libfatyzzz_engine.dylib` (arm64 + x86_64) through `DYLD_INSERT_LIBRARIES`.
   - Windows: `fatyzzz_engine.dll`, loaded into the engine right after it starts.
@@ -73,6 +53,6 @@ Native files live in one folder per system:
 
 - Bitwig's log has the Java side.
 - Kill switch: create an empty file named `disabled` in that folder or set `FATYZZZ_ENGINE_DISABLED=1` (or
-  `FATYZZZ_FBEATS_DISABLED=1`): the library loads but patches nothing, the F-Beats item disappears and such clips
-  play stock HD 24.
+  `FATYZZZ_FBEATS_DISABLED=1`): the library loads but patches nothing, fatyzzz Stretch stops offering F-Beats and such
+  clips play stock HD 24.
 - If the engine does not start: untick the mod in Patchbay Launcher and relaunch.

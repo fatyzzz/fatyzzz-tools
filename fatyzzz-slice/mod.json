@@ -2,11 +2,11 @@
   "manifest_version": 2,
   "mod": {
     "id": "fatyzzz-slice",
-    "name": "Audio Editor: fatyzzz Slice",
+    "name": "Audio Editor: fatyzzz Stretch",
     "area": "Audio Editor",
-    "version": "0.1.5",
+    "version": "0.1.6",
     "author": "fatyzzz",
-    "description": "Makes Slice stretch mode play without clicks or thumps by fading each slice join at a low-end zero crossing, and adds a per-slice Transient Envelope. Also adds Slice to Events with Fades. Picks the stretch mode of new audio by sound type, F-Beats for drum loops when the F-Beats mod is running.",
+    "description": "F-Beats: a time-stretch mode for drums and loops, picked in the Inspector under Mode > F-Beats (needs fatyzzz Engine); it follows the onsets, leaves every hit untouched and keeps the low end clean. Also makes Bitwig's Slice mode play without clicks or thumps, adds a per-slice Transient Envelope and Slice to Events with Fades, and picks the stretch mode and Slice tail of new audio by sound type.",
     "documentation": "readme"
   },
   "built_against": {
@@ -15,6 +15,10 @@
     "architecture": "universal"
   },
   "requires": [
+    {
+      "id": "fatyzzz-engine",
+      "min_version": "0.1.6"
+    },
     {
       "id": "action-menu-composition-framework",
       "min_version": "0.9.0-dev.4"
@@ -73,6 +77,42 @@
       "owner": "poA",
       "name": "b_",
       "descriptor": "(Lcom/bitwig/ramona/core/ytz;)V"
+    },
+    "aPl.dNa": {
+      "kind": "method",
+      "owner": "aPl",
+      "name": "dNa",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "aPl.beI": {
+      "kind": "method",
+      "owner": "aPl",
+      "name": "beI",
+      "descriptor": "(LdMt;)V"
+    },
+    "aPl.beI-2": {
+      "kind": "method",
+      "owner": "aPl",
+      "name": "beI",
+      "descriptor": "(LdMt;Ljava/lang/String;[Lj2X;)V"
+    },
+    "dDu.k_": {
+      "kind": "method",
+      "owner": "dDu",
+      "name": "k_",
+      "descriptor": "(Ljava/lang/Object;)LJW;"
+    },
+    "dDu.l_": {
+      "kind": "method",
+      "owner": "dDu",
+      "name": "l_",
+      "descriptor": "(Ljava/lang/Object;)LJW;"
+    },
+    "dDu.iF_": {
+      "kind": "method",
+      "owner": "dDu",
+      "name": "iF_",
+      "descriptor": "()LJW;"
     },
     "hql": {
       "kind": "class",
@@ -163,6 +203,73 @@
           "arg1"
         ]
       }
+    },
+    {
+      "id": "fbeats-accept",
+      "target": "aPl.dNa",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "accepted",
+        "descriptor": "(Ljava/util/List;)Ljava/util/List;",
+        "args": []
+      }
+    },
+    {
+      "id": "fbeats-menu",
+      "target": "aPl.beI",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "aPl.beI-2",
+        "occurrence": 2
+      },
+      "bridge": {
+        "method": "group",
+        "descriptor": "(LaPl;LdMt;Ljava/lang/String;[Lj2X;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "fbeats-title",
+      "target": "dDu.k_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "title",
+        "descriptor": "(LJW;LdDu;Ljava/lang/Object;)LJW;",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-title-long",
+      "target": "dDu.l_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "titleLong",
+        "descriptor": "(LJW;LdDu;Ljava/lang/Object;)LJW;",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-button",
+      "target": "dDu.iF_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "button",
+        "descriptor": "(LJW;LdDu;)LJW;",
+        "args": [
+          "this"
+        ]
+      }
     }
   ],
   "helper": {
@@ -170,6 +277,7 @@
     "class": "io.github.fatyzzz.slice.SliceHooks"
   },
   "opens": [
+    "aPl.beI-2",
     "com.bitwig.ramona.core.jyE.beI",
     "com.bitwig.ramona.core.jyE.xgz",
     "hql",
