@@ -1,0 +1,145 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-tracker",
+    "name": "Piano Roll: fatyzzz Tracker",
+    "area": "Piano Roll",
+    "version": "0.1.0",
+    "author": "fatyzzz",
+    "description": "A panel that shows the clip you have open as a tracker: rows going down, one note per row, typed with the computer keyboard like a piano. It edits the clip's real notes, so everything stays in Bitwig and every edit is one Undo step. Enter plays the row under the cursor through the track's own instrument, even with Bitwig stopped, then moves down; Shift+Enter plays the row on every track. Free mode loops the pattern on its own clock and tempo, Sync mode follows Bitwig. Copy, paste, transpose, a side-by-side view of all tracks and MIDI file export/import are included. Tested on Bitwig 6.1.7 and 6.1.10 for macOS; Windows and Linux are experimental.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.7",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "panel-management-framework",
+      "min_version": "0.3.0-dev.8"
+    },
+    {
+      "id": "piano-roll-framework",
+      "min_version": "0.2.0-dev.1"
+    },
+    {
+      "id": "action-menu-composition-framework",
+      "min_version": "0.9.0-dev.4"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    },
+    "tracker_icon": {
+      "kind": "file",
+      "path": "resources/fatyzzz-tracker/tracker.svg",
+      "media_type": "image/svg+xml"
+    }
+  },
+  "registrations": [
+    {
+      "id": "panels",
+      "consumer": "panel-management-framework",
+      "descriptor": "panels.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "com.bitwig.flt.document.core.master.dEy": {
+      "kind": "class",
+      "class": "com/bitwig/flt/document/core/master/dEy"
+    },
+    "com.bitwig.graphics.render_commands.JDx": {
+      "kind": "class",
+      "class": "com/bitwig/graphics/render_commands/JDx"
+    },
+    "eqp.sCA": {
+      "kind": "field",
+      "owner": "eqp",
+      "name": "sCA",
+      "descriptor": "Ljava/lang/String;"
+    },
+    "eqx.Bqk": {
+      "kind": "field",
+      "owner": "eqx",
+      "name": "Bqk",
+      "descriptor": "I"
+    },
+    "com.bitwig.flt.document.core.master.dEy.init": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/dEy",
+      "name": "<init>",
+      "descriptor": "()V"
+    },
+    "dtt.init": {
+      "kind": "method",
+      "owner": "dtt",
+      "name": "<init>",
+      "descriptor": "()V"
+    },
+    "dwF.init": {
+      "kind": "method",
+      "owner": "dwF",
+      "name": "<init>",
+      "descriptor": "()V"
+    },
+    "dwF.ZeX": {
+      "kind": "method",
+      "owner": "dwF",
+      "name": "ZeX",
+      "descriptor": "()I"
+    },
+    "dwF.beI": {
+      "kind": "method",
+      "owner": "dwF",
+      "name": "beI",
+      "descriptor": "(LdMt;DDLeqw;)V"
+    },
+    "ekg.Bqk": {
+      "kind": "method",
+      "owner": "ekg",
+      "name": "Bqk",
+      "descriptor": "()LegM;"
+    },
+    "ekg.scr": {
+      "kind": "method",
+      "owner": "ekg",
+      "name": "scr",
+      "descriptor": "()Lehe;"
+    }
+  },
+  "hooks": [],
+  "opens": [
+    "com.bitwig.flt.document.core.master.dEy",
+    "com.bitwig.flt.document.core.master.dEy.init",
+    "com.bitwig.graphics.render_commands.JDx",
+    "dtt.init",
+    "dwF.ZeX",
+    "dwF.beI",
+    "dwF.init",
+    "ekg.Bqk",
+    "ekg.scr",
+    "eqp.sCA",
+    "eqx.Bqk"
+  ]
+}

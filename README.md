@@ -2,7 +2,7 @@
 
 Native mods for Bitwig Studio, loaded by [Patchbay](https://github.com/shaboogen-dev/Mods) (BML). They change
 Bitwig's own editors from the inside: better audio quantize, onset detection, tempo detection, MP3 gap trimming,
-click-free slicing, the F-Beats stretch mode for drums and loops, chord tools for the piano roll and a default track preset.
+click-free slicing, the F-Beats stretch mode for drums and loops, chord tools and a tracker view for the piano roll and a default track preset.
 
 **Status: beta.** Report problems at [Issues](https://github.com/fatyzzz/fatyzzz-tools/issues).
 
@@ -21,6 +21,7 @@ Each release also has one ZIP per mod, `<mod-id>-<version>.zip`, the same file f
 | Mod | Version | What it does |
 |---|---|---|
 | [Piano Roll: fatyzzz Chords](fatyzzz-chords/) | 0.1.0 | Diatonic chords on the selected notes, chord-tone selection and smooth voice leading. |
+| [Piano Roll: fatyzzz Tracker](fatyzzz-tracker/) | 0.1.0 | The open note clip as a tracker: rows going down, notes typed like a piano, Enter plays the row through the track's own instrument with Bitwig stopped, then steps down; Shift+Enter plays it on every track. Free and Sync playback, MIDI file export/import. macOS tested on 6.1.7 and 6.1.10. |
 | [Piano Roll: fatyzzz Quantize](fatyzzz-quantize/) | 0.1.0 | Note quantize that keeps lengths, with strength, swing, catch window, more grids and a live preview. |
 | [Audio Editor: fatyzzz Audio Quantize](fatyzzz-audio-quantize/) | 0.1.5 | Onset quantize that moves only the strong hits, phase-locked across tracks; Extract Groove from Audio. |
 | [Audio Editor: fatyzzz Transients](fatyzzz-transients/) | 0.1.8 | Tunable onset detector used by onset markers, slicing and audio quantize. |
