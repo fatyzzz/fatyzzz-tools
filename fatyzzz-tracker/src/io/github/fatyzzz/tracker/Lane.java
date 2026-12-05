@@ -32,9 +32,10 @@ final class Lane {
     String id, saved = ""; // settings key (null = not stored) and the last stored text
   }
 
-  /** Two-hex-digit sub-columns after the note; VEL is always shown. */
+  /** Two-hex-digit sub-columns after the note; VEL is always shown. CH is the MIDI channel, shown 01-10 (Renoise's
+   *  instrument place). */
   enum Field {
-    VEL("Vel"), DLY("Dly"), PAN("Pan"), TMB("Tmb"), PRS("Prs"), CHC("Chc"), FX("Fx");
+    CH("Ch"), VEL("Vel"), DLY("Dly"), PAN("Pan"), TMB("Tmb"), PRS("Prs"), CHC("Chc"), FX("Fx");
     final String label;
     Field(String label) { this.label = label; }
     /** Characters it takes: two hex digits, or letter + two hex digits for FX. */
@@ -229,7 +230,10 @@ final class Lane {
   int selSub(int sub) {
     Field f = field(sub);
     if (f == null) return Selection.SUB_NOTE;
+    // shortcut: a selection has no channel sub-column, so one that starts or ends on Ch takes the whole notes; add
+    // Selection.SUB_CHANNEL if copying channels alone is ever needed
     return switch (f) {
+      case CH -> Selection.SUB_NOTE;
       case VEL -> Selection.SUB_VEL; case DLY -> Selection.SUB_DELAY; case PAN -> Selection.SUB_PAN;
       case TMB -> Selection.SUB_TIMBRE; case PRS -> Selection.SUB_PRESSURE; case CHC, FX -> Selection.SUB_CHANCE;
     };
@@ -270,6 +274,7 @@ final class Lane {
     if (p != null) return Integer.parseInt(p.text(), 16);
     var x = pat.cellX(r, c);
     return switch (f) {
+      case CH -> pat.notesAt(r, c).isEmpty() ? -1 : pat.notesAt(r, c).get(0).channel() + 1;
       case VEL -> cell.velocity();
       case DLY -> cell.delay() > 0 ? cell.delay() : -1;
       case PAN -> x.pan();
@@ -282,6 +287,7 @@ final class Lane {
 
   List<Change> set(Field f, int r, int c, int hex) {
     return switch (f) {
+      case CH -> Edits.setChannel(pat, r, c, Math.max(1, Math.min(16, hex)) - 1);
       case VEL -> Edits.setVelocity(pat, r, c, Math.min(127, hex));
       case DLY -> Edits.setDelay(pat, r, c, hex);
       case PAN -> Edits.setPan(pat, r, c, hex);

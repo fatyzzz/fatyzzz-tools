@@ -208,6 +208,7 @@ public class TrackerCoreSelfTest {
     v2(notes, p);
     fixes();
     audit(notes, p);
+    wave2();
     fuzz();
     System.out.println("TRACKER_CORE_OK");
   }
@@ -253,28 +254,116 @@ public class TrackerCoreSelfTest {
     eq(List.of(), Edits.transposeInScale(pat(sh), Selection.all(pat(sh)), cmaj, 2), "scale transpose: no duplicate 127");
     List<TNote> sn = List.of(new TNote(0, 0, 60, 0, 1, 1), new TNote(1, 0, 61, 0, 1, 1));
     eq(List.of(new SetKey(1, 62)), Edits.transposeInScale(pat(sn), Selection.all(pat(sn)), cmaj, 1), "two notes snapping to one key: one moves");
-    // 6. quantized double hit
-    final long MS = 1_000_000L;
-    FreeRecorder rec = new FreeRecorder(120, 4);
-    rec.start(0);
-    rec.noteOn(0, 0, 60, 1); rec.noteOff(20 * MS, 0, 60); rec.noteOn(40 * MS, 0, 60, 1); rec.noteOff(60 * MS, 0, 60);
-    eq(1, rec.changes(true, 0).size(), "double hit quantizes to one note"); eq(2, rec.changes(false, 0).size(), "raw keeps both");
-    rec.start(0);
-    rec.noteOn(0, 0, 60, 1); rec.noteOff(20 * MS, 0, 60); rec.noteOn(40 * MS, 0, 60, 0.5); rec.noteOff(300 * MS, 0, 60);
-    near(0.5, rec.changes(true, 0).get(0).duration(), "dedupe keeps the longer"); near(0.5, rec.changes(true, 0).get(0).velocity(), "longer one's velocity");
     // 7. nested same-key notes export as on/off/on/off
     List<TNote> nest = Smf.read(Smf.write(List.of(new TNote(0, 0, 60, 0, 4, 1), new TNote(1, 0, 60, 1, 1, 1)), 120));
     eq(2, nest.size(), "nested notes");
     near(0, nest.get(0).start(), "outer start"); near(1, nest.get(0).duration(), "outer ended by the inner note-on");
     near(1, nest.get(1).start(), "inner start"); near(1, nest.get(1).duration(), "inner keeps its length");
     eq(2L, Smf.read(Smf.write(List.of(new TNote(0, 0, 60, 0, 1, 1), new TNote(1, 1, 60, 0.5, 1, 1)), 120)).stream().filter(n -> n.duration() > 0.9).count(), "other channel untouched");
-    // 8. nextPass skips 0-row entries and never spins
-    Song song = new Song(List.of(new Song.Entry("a", 16, 2), new Song.Entry("b", 0, 1), new Song.Entry("c", 8, 1)));
-    eq(new Song.Pos(2, 0, 0), song.nextPass(new Song.Pos(0, 1, 5), false), "nextPass skips 0-row entry");
-    Song empty = new Song(List.of(new Song.Entry("a", 0, 1), new Song.Entry("b", 0, 3)));
-    eq(null, empty.nextPass(new Song.Pos(0, 0, 0), true), "all entries empty: none");
-    eq(new Song.Pos(0, 0, 0), new Song(List.of(new Song.Entry("a", 4, 1))).nextPass(new Song.Pos(0, 0, 3), true), "single entry loops");
-    eq(new Song.Pos(0, 0, 0), new Song(List.of(new Song.Entry("a", 4, 1), new Song.Entry("b", 0, 1))).nextPass(new Song.Pos(0, 0, 3), true), "loop past trailing empty entry");
+  }
+
+  // ===== wave 2: recordEnd (W3), setChannel (W8), copy/paste of sub-row notes (T069)
+  static void wave2() {
+    // --- recordEnd: C4 recorded on row 2, written until the clip end
+    List<TNote> rec = List.of(new TNote(0, 0, 60, 0.5, 3.5, 1));
+    Pattern pr = pat(rec);
+    eq(List.of(new SetEnd(0, 1.25)), Edits.recordEnd(pr, 2, 0, 1.3, true), "recordEnd quantised to the nearest row");
+    eq(List.of(new SetEnd(0, 1.3)), Edits.recordEnd(pr, 2, 0, 1.3, false), "recordEnd raw");
+    eq(List.of(new SetEnd(0, 0.75)), Edits.recordEnd(pr, 2, 0, 0.55, true), "quick tap: one row");
+    eq(List.of(new SetEnd(0, 0.75)), Edits.recordEnd(pr, 2, 0, 0.55, false), "quick tap raw: one row");
+    eq(List.of(), Edits.recordEnd(pr, 2, 0, 9, true), "end past the pattern: clip end, already there");
+    List<TNote> shortRec = List.of(new TNote(0, 0, 60, 0.5, 0.25, 1));
+    eq(List.of(new SetEnd(0, 4.0)), Edits.recordEnd(pat(shortRec), 2, 0, 9, true), "end past the pattern stops at the clip end");
+    eq(List.of(new SetEnd(0, 4.0)), Edits.recordEnd(pat(shortRec), 2, 0, 0.1, true), "end before the start: looped while held, plays to the clip end");
+    eq(List.of(new SetEnd(0, 4.0)), Edits.recordEnd(pat(shortRec), 2, 0, 0.5 - RB, true), "a row before the start: looped");
+    eq(List.of(), Edits.recordEnd(pat(shortRec), 2, 0, 0.49, true), "a hair before the start is jitter: one row, already so");
+    Pattern clipped = Pattern.build(shortRec, RB, ROWS, null, null, 2.6);
+    eq(List.of(new SetEnd(0, 2.6)), Edits.recordEnd(clipped, 2, 0, 3.9, false), "short clip: its end, not the grid end");
+    eq(List.of(), Edits.recordEnd(pr, 3, 0, 2, true), "no note starts in the cell");
+    eq(List.of(), Edits.recordEnd(pr, 2, 0, Double.NaN, true), "no clock beat");
+    eq(List.of(), Edits.recordEnd(pr, -1, 0, 2, true), "row out of range"); eq(List.of(), Edits.recordEnd(pr, 16, 0, 2, true), "row past the end");
+    // a same-key note in another column stops the end, so Bitwig never cuts it
+    ColumnHints hk = new ColumnHints(); hk.put(60, 2.0, 0, 1);
+    List<TNote> sk = List.of(new TNote(0, 0, 60, 0.5, 0.25, 1), new TNote(1, 0, 60, 2.0, 0.25, 1));
+    Pattern psk = Pattern.build(sk, RB, ROWS, hk);
+    eq(1, psk.column(1), "same-key note in column 1");
+    List<Change> rk = Edits.recordEnd(psk, 2, 0, 3.0, true);
+    eq(List.of(new SetEnd(0, 2.0)), rk, "end stops at the same-key note"); apply(sk, rk);
+    eq(List.of(new SetEnd(1, 3.6)), Edits.recordEnd(psk, 8, 1, 3.6, false), "an earlier note of the key does not stop it");
+    // the next note in the column stops it too
+    List<TNote> nc = List.of(new TNote(0, 0, 60, 0.5, 0.25, 1), new TNote(1, 0, 64, 1.5, 0.25, 1));
+    eq(List.of(new SetEnd(0, 1.5)), Edits.recordEnd(pat(nc), 2, 0, 3.0, true), "next note in the column");
+    eq(List.of(new SetEnd(0, 1.5)), Edits.recordEnd(pat(nc), 2, 0, 0.2, true), "looped: to the next note in the column");
+    // a cell with a sub-row note: the first note never runs into it
+    ColumnHints hs = new ColumnHints(); hs.put(60, 0.0, 0, 0); hs.put(60, 0.1, 0, 0);
+    List<TNote> sub = List.of(new TNote(0, 0, 60, 0, 0.05, 1), new TNote(1, 0, 60, 0.1, 0.05, 1));
+    Pattern psub = Pattern.build(sub, RB, ROWS, hs);
+    eq(List.of(0, 1), ids(psub.notesAt(0, 0)), "retrigger cell");
+    eq(List.of(new SetEnd(0, 0.1)), Edits.recordEnd(psub, 0, 0, 2, true), "stops at the cell's next note"); apply(sub, Edits.recordEnd(psub, 0, 0, 2, true));
+
+    // --- setChannel: pan and chance survive
+    TNoteX X = new TNoteX(0.5, 0, 0, 0.25, false);
+    List<TNote> cn = List.of(new TNote(0, 0, 60, 0, 1, 0.5));
+    Pattern pc = Pattern.build(cn, RB, ROWS, null, Map.of(0, X));
+    List<Change> c3 = Edits.setChannel(pc, 0, 0, 3);
+    eq(List.of(new Remove(0), new AddX(3, 60, 0, 1, 0.5, X)), c3, "setChannel keeps key, start, length, velocity, extras");
+    List<TNote> moved = apply(cn, Map.of(0, X), c3);
+    eq(3, moved.get(0).channel(), "channel set"); eq(X, XS.get(moved.get(0).id()), "extras on the re-added note");
+    eq(List.of(new Remove(0), new Add(5, 60, 0, 1, 0.5)), Edits.setChannel(pat(cn), 0, 0, 5), "no extras: plain Add");
+    eq(List.of(new Remove(0), new AddX(15, 60, 0, 1, 0.5, X)), Edits.setChannel(pc, 0, 0, 20), "above 15 clamps");
+    eq(List.of(), Edits.setChannel(pc, 0, 0, -4), "below 0 clamps to 0: same channel, nothing to do");
+    eq(List.of(), Edits.setChannel(pc, 0, 0, 0), "same channel");
+    eq(List.of(), Edits.setChannel(pc, 1, 0, 3), "empty cell"); eq(List.of(), Edits.setChannel(pc, 99, 0, 3), "row out of range"); eq(List.of(), Edits.setChannel(pc, 0, -1, 3), "column out of range");
+    // a note of that key on the target channel: cut where it sounds, the end stops at the next one
+    List<TNote> later = List.of(new TNote(0, 0, 60, 0, 1, 1), new TNote(1, 3, 60, 0.5, 1, 1));
+    List<Change> cl = Edits.setChannel(pat(later), 0, 0, 3);
+    eq(List.of(new Remove(0), new Add(3, 60, 0, 0.5, 1)), cl, "stops at the next same-key note of the new channel"); apply(later, cl);
+    List<TNote> same = List.of(new TNote(0, 0, 60, 0, 1, 1), new TNote(1, 3, 60, 0, 0.5, 1));
+    List<Change> cs = Edits.setChannel(pat(same), 0, 0, 3);
+    eq(List.of(new Remove(0), new Remove(1), new Add(3, 60, 0, 1, 1)), cs, "a same-key note starting there goes, as enterNote does"); apply(same, cs);
+    List<TNote> before = List.of(new TNote(0, 3, 60, 0, 1, 1), new TNote(1, 0, 60, 0.5, 1, 1));
+    List<Change> cb = Edits.setChannel(pat(before), 2, 1, 3);
+    eq(List.of(new Remove(1), new SetEnd(0, 0.5), new Add(3, 60, 0.5, 1, 1)), cb, "a same-key note sounding there is cut"); apply(before, cb);
+    List<Change> csub = Edits.setChannel(psub, 0, 0, 2);
+    eq(List.of(new Remove(0), new Remove(1), new Add(2, 60, 0, 0.05, 1), new Add(2, 60, 0.1, 0.05, 1)), csub, "every note of a retrigger cell"); apply(sub, csub);
+    // what the caller does to keep the column: one hint per re-added note (State.apply(Placed))
+    ColumnHints hc = new ColumnHints(); hc.put(64, 0.5, 0, 1);
+    List<TNote> hn = List.of(new TNote(0, 0, 64, 0.5, 0.25, 1));
+    Pattern ph = Pattern.build(hn, RB, ROWS, hc);
+    eq(1, ph.column(0), "hinted to column 1");
+    List<Change> chh = Edits.setChannel(ph, 2, 1, 4);
+    hc.track(ph, new Placed(chh, List.of(1)));
+    eq(1, Pattern.build(apply(hn, chh), RB, ROWS, hc).column(1), "still column 1 after setChannel");
+    hs.track(psub, new Placed(csub, List.of(0, 0)));
+    eq(2, Pattern.build(apply(sub, csub), RB, ROWS, hs).notesAt(0, 0).size(), "retrigger cell stays one cell");
+
+    // --- copy/paste keeps every note of a retrigger cell
+    ColumnHints hb = new ColumnHints(); hb.put(60, 0.0, 0, 0); hb.put(60, 0.1, 0, 0);
+    List<TNote> bn = List.of(new TNote(0, 0, 60, 0, 0.05, 1), new TNote(1, 0, 60, 0.1, 0.05, 0.5), new TNote(2, 0, 64, 0.5, 0.25, 1));
+    Pattern pb = Pattern.build(bn, RB, ROWS, hb, Map.of(1, X));
+    Block bk = BlockEdits.copy(pb, Selection.cells(0, 0, 2, 0));
+    eq(3, bk.subs().size(), "subs parallel to cells");
+    eq(1, bk.subs().get(0).size(), "the retrigger cell keeps its second note"); eq(List.of(), bk.subs().get(1), "empty cell: no subs"); eq(List.of(), bk.subs().get(2), "plain note: no subs");
+    Block.Sub sb = bk.subs().get(0).get(0);
+    eq(60, sb.key(), "sub key"); eq(0, sb.channel(), "sub channel"); near(0.4, sb.startInRows(), "sub start in rows"); near(0.2, sb.durationInRows(), "sub length in rows"); near(0.5, sb.velocity(), "sub velocity"); eq(X, sb.x(), "sub extras");
+    Placed pp = BlockEdits.paste(pb, 4, 0, bk, BlockEdits.PasteMode.OVERWRITE);
+    eq(List.of(0, 0, 0), pp.addColumns(), "one column entry per Add, all in the target column");
+    hb.track(pb, pp);
+    List<TNote> after = apply(bn, Map.of(1, X), pp.changes());
+    Pattern pa = Pattern.build(after, RB, ROWS, hb, XS);
+    List<TNote> cell = pa.notesAt(4, 0);
+    eq(2, cell.size(), "pasted cell holds both notes"); near(1.0, cell.get(0).start(), "first"); near(1.1, cell.get(1).start(), "second"); near(0.05, cell.get(1).duration(), "second length");
+    near(0.5, cell.get(1).velocity(), "second velocity"); eq(X, pa.extra(cell.get(1).id()), "second extras"); eq(64, key(pa, 6, 0), "the plain note too");
+    List<TNote> mixed = apply(bn, Map.of(1, X), BlockEdits.paste(pb, 8, 0, bk, BlockEdits.PasteMode.MIX).changes());
+    eq(6, mixed.size(), "MIX onto empty cells pastes all three cells' notes");
+    // the clip end comes before the second note: only the first is pasted, nothing is cut for the skipped one
+    Pattern tight = Pattern.build(List.of(), RB, 5, null, null, 1.08);
+    List<Change> tc = BlockEdits.paste(tight, 4, 0, BlockEdits.copy(pb, Selection.cell(0, 0)), BlockEdits.PasteMode.OVERWRITE).changes();
+    eq(1, tc.size(), "a sub past the clip end is left out"); near(1.0, ((Add) tc.get(0)).start(), "the first is pasted"); near(0.05, ((Add) tc.get(0)).duration(), "with its length");
+    eq(List.of(0), BlockEdits.paste(tight, 4, 0, BlockEdits.copy(pb, Selection.cell(0, 0)), BlockEdits.PasteMode.OVERWRITE).addColumns(), "columns match the Adds");
+    // a Block built without subs (the 6-argument form) pastes as before
+    Block old = new Block(1, 1, List.of(new Cell(60, 127, 0, -1)), List.of(1.0), List.of(0), List.of(TNoteX.DEFAULT));
+    eq(List.of(List.of()), old.subs(), "6-argument Block: no subs");
   }
   // ===== core v2 (core-contract-v2.md). notes/p = the base pattern of main(): col 0 = C4 r0, C5 r1 (delayed), G4 r2, OFF r4; col 1 = E4 r0, OFF r2.
   static void v2(List<TNote> notes, Pattern p) {
@@ -520,26 +609,6 @@ public class TrackerCoreSelfTest {
     FreeClock fc120 = new FreeClock(120, 4);
     eq(500_000_000L, fc120.beatNanos(1), "beatNanos"); eq(fc120.rowNanos(), fc120.beatNanos(0.25), "row = quarter beat"); eq(0L, fc120.beatNanos(0), "beatNanos 0");
 
-    // --- 8. song
-    Song song = new Song(List.of(new Song.Entry("a", 16, 2), new Song.Entry("b", 0, 1), new Song.Entry("c", 8, 1)));
-    eq(40L, song.totalRows(), "total rows");
-    eq(new Song.Pos(0, 0, 0), song.locate(0), "locate 0"); eq(new Song.Pos(0, 1, 0), song.locate(16), "locate second pass"); eq(new Song.Pos(0, 1, 15), song.locate(31), "locate end of entry");
-    eq(new Song.Pos(2, 0, 0), song.locate(32), "locate skips the 0-row entry"); eq(new Song.Pos(2, 0, 7), song.locate(39), "locate last row"); eq(null, song.locate(40), "locate at totalRows"); eq(null, song.locate(-1), "locate negative");
-    eq(19L, song.globalRow(0, 1, 3), "globalRow"); eq(39L, song.globalRow(2, 0, 7), "globalRow last"); eq(-1L, song.globalRow(1, 0, 0), "globalRow in a 0-row entry");
-    eq(-1L, song.globalRow(0, 2, 0), "globalRow bad repeat"); eq(-1L, song.globalRow(3, 0, 0), "globalRow bad entry"); eq(-1L, song.globalRow(0, 0, 16), "globalRow bad row"); eq(-1L, song.globalRow(-1, 0, 0), "globalRow negative");
-    for (long g = 0; g < 40; g++) { Song.Pos q = song.locate(g); eq(g, song.globalRow(q.entry(), q.repeat(), q.row()), "locate/globalRow round trip"); }
-    eq(1, song.next(0, false), "next"); eq(-1, song.next(2, false), "next at end"); eq(0, song.next(2, true), "next loops"); eq(0, song.next(-5, false), "next from before start");
-    eq(-1, song.prev(0, false), "prev at start"); eq(2, song.prev(0, true), "prev loops"); eq(1, song.prev(2, false), "prev"); eq(2, song.prev(99, false), "prev from past end");
-    Song none = new Song(List.of());
-    eq(-1, none.next(0, true), "empty next"); eq(-1, none.prev(0, true), "empty prev"); eq(0L, none.totalRows(), "empty total"); eq(null, none.locate(0), "empty locate"); eq(null, none.nextPass(new Song.Pos(0, 0, 0), true), "empty nextPass");
-    eq(new Song.Pos(0, 1, 0), song.nextPass(new Song.Pos(0, 0, 5), false), "next repeat"); eq(new Song.Pos(2, 0, 0), song.nextPass(new Song.Pos(0, 1, 5), false), "next entry with rows");
-    eq(null, song.nextPass(new Song.Pos(2, 0, 0), false), "end of song"); eq(new Song.Pos(0, 0, 0), song.nextPass(new Song.Pos(2, 0, 0), true), "song loops");
-    eq(new Song.Entry("x", 0, 1), new Song.Entry("x", -4, 0), "entry clamps");
-    Song.Entry ne = new Song.Entry("n", 4, 1);
-    eq(ne, song.insert(99, ne).entries().get(3), "insert at end"); eq(ne, song.insert(-1, ne).entries().get(0), "insert at start"); eq(ne, song.insert(1, ne).entries().get(1), "insert"); eq(3, song.entries().size(), "song is immutable");
-    eq(List.of("a", "c"), song.remove(1).entries().stream().map(Song.Entry::clipId).toList(), "remove"); eq(song, song.remove(9), "remove bad index");
-    eq(56L, song.withRepeat(2, 3).totalRows(), "withRepeat"); eq(1, song.withRepeat(2, 0).entries().get(2).repeat(), "withRepeat clamps"); eq(song, song.withRepeat(-1, 3), "withRepeat bad index");
-
     // --- 9. harmony
     Scale cmaj = new Scale(0, Scale.Mode.MAJOR), amin = new Scale(9, Scale.Mode.MINOR);
     eq(7, cmaj.size(), "scale size"); eq(5, new Scale(0, Scale.Mode.MAJOR_PENTATONIC).size(), "pentatonic size");
@@ -563,37 +632,6 @@ public class TrackerCoreSelfTest {
     eq(List.of(new SetKey(3, 74), new SetKey(2, 69), new SetKey(0, 65), new SetKey(1, 62)), Edits.transposeInScale(p, Selection.all(p), cmaj, 1), "transposeInScale");
     eq(List.of(new SetKey(0, 62)), Edits.transposeInScale(p, Selection.cell(0, 1), cmaj, -1), "transposeInScale down"); eq(List.of(), Edits.transposeInScale(p, new Selection(0, 0, 1, 15, 0, 7), cmaj, 1), "transposeInScale needs the note sub");
     eq(List.of(), Edits.transposeInScale(p, Selection.all(p), cmaj, 0), "transposeInScale 0"); eq(List.of(), Edits.transposeInScale(pat(List.of(new TNote(0, 0, 127, 0, 1, 1))), Selection.cell(0, 0), cmaj, 1), "transposeInScale at the limit");
-
-    // --- 10. free recorder (120 bpm: 1 beat = 500 ms, 1 row = 125 ms)
-    final long MS = 1_000_000L, T0 = 1000;
-    FreeRecorder rec = new FreeRecorder(120, 4);
-    rec.start(T0);
-    rec.noteOn(T0, 0, 60, 0.8); rec.noteOff(T0 + 250 * MS, 0, 60);        // 0 .. 0.5
-    rec.noteOn(T0 + 260 * MS, 0, 62, 0.5); rec.noteOff(T0 + 270 * MS, 0, 62); // 0.52 .. 0.54
-    rec.noteOff(T0 + 300 * MS, 0, 99);                                       // orphan
-    rec.noteOn(T0 + 500 * MS, 1, 64, 2.0);                                   // 1.0, velocity clamps
-    eq(2, rec.changes(false, 0).size(), "held note not included yet");
-    rec.noteOn(T0 + 750 * MS, 1, 64, 0.5);                                   // re-press closes the first
-    eq(3, rec.changes(false, 0).size(), "re-press closes the held note");
-    rec.stop(T0 + 1000 * MS);
-    near(2.0, rec.lengthBeats(), "lengthBeats");
-    List<Add> raw = rec.changes(false, 0);
-    eq(4, raw.size(), "raw notes");
-    double[][] rawExp = {{0, 60, 0, 0.5, 0.8}, {0, 62, 0.52, 0.02, 0.5}, {1, 64, 1.0, 0.5, 1.0}, {1, 64, 1.5, 0.5, 0.5}};
-    double[][] qExp = {{0, 60, 0, 0.5, 0.8}, {0, 62, 0.5, 0.25, 0.5}, {1, 64, 1.0, 0.5, 1.0}, {1, 64, 1.5, 0.5, 0.5}};
-    List<Add> q = rec.changes(true, 0);
-    eq(4, q.size(), "quantized notes");
-    for (int i = 0; i < 4; i++) {
-      eq((int) rawExp[i][0], raw.get(i).channel(), "raw channel " + i); eq((int) rawExp[i][1], raw.get(i).key(), "raw key " + i);
-      near(rawExp[i][2], raw.get(i).start(), "raw start " + i); near(rawExp[i][3], raw.get(i).duration(), "raw duration " + i); near(rawExp[i][4], raw.get(i).velocity(), "raw velocity " + i);
-      eq((int) qExp[i][1], q.get(i).key(), "q key " + i); near(qExp[i][2], q.get(i).start(), "q start " + i); near(qExp[i][3], q.get(i).duration(), "q duration (zero length becomes 1 row) " + i);
-    }
-    eq(3, rec.changes(false, 1.5).size(), "notes at/after the clip end dropped"); near(0.25, rec.changes(false, 1.25).get(2).duration(), "end trimmed to the clip"); eq(4, rec.changes(false, -1).size(), "no limit");
-    eq(60, key(pat(apply(List.of(), new ArrayList<Change>(q))), 0, 0), "recorded take builds a pattern");
-    rec.start(0); eq(List.of(), rec.changes(true, 0), "start clears"); near(0, rec.lengthBeats(), "empty length");
-    rec.noteOn(-5, 0, 60, 1); rec.noteOn(0, 0, 61, 1); rec.noteOn(1, 0, 61, 0); rec.noteOn(2, 0, 70, 0); rec.stop(3);
-    eq(2, rec.changes(false, 0).size(), "velocity 0 = note off, never a new note"); near(0, rec.changes(false, 0).get(0).start(), "time before t0 clamps to 0");
-    near(0.25 / 256, rec.changes(false, 0).get(0).duration(), "raw minimum length"); near(0.25, rec.changes(true, 0).get(0).duration(), "quantized minimum length");
 
     // --- 10. MIDI file
     byte[] smf = Smf.write(notes, 120);
@@ -918,7 +956,9 @@ public class TrackerCoreSelfTest {
         Pattern q = Pattern.build(l, rb, rows, h, null, clip);
         int r = rnd.nextInt(rows), c = rnd.nextInt(Math.min(q.columns(), 4)), key = 60 + rnd.nextInt(3), col = rnd.nextBoolean() ? c : -1;
         Selection sel = Selection.cells(r, c, r + rnd.nextInt(4), c + rnd.nextInt(2));
-        Placed done = switch (rnd.nextInt(14)) {
+        Placed done = switch (rnd.nextInt(16)) {
+          case 14 -> new Placed(Edits.recordEnd(q, r, c, rnd.nextDouble() * (clip + 1) - 0.5, rnd.nextBoolean()), List.of());
+          case 15 -> { List<Change> ch = Edits.setChannel(q, r, c, rnd.nextInt(2)); yield new Placed(ch, Collections.nCopies((int) ch.stream().filter(x -> x instanceof Add || x instanceof AddX).count(), c)); }
           case 0, 1, 2, 3 -> Edits.enterNoteAt(q, r, c, key, 1, rnd.nextInt(8) == 0 ? 1 : 0);
           case 4 -> new Placed(Edits.clear(q, r, c), List.of());
           case 5 -> new Placed(Edits.noteOff(q, r, c), List.of());

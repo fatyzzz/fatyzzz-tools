@@ -27,6 +27,10 @@ final class Keys {
 
   private static Block clipboard;
 
+  /** A note being recorded, by the key that typed it: its key-up sets the end. */
+  private record Rec(Object clip, int row, int col) {}
+  private static final java.util.Map<String, Rec> recorded = new java.util.HashMap<>();
+
   static final boolean MAC = System.getProperty("os.name", "").toLowerCase().contains("mac");
   /** Modifier names as the keyboard prints them: Cmd/Option on macOS, Ctrl/Alt elsewhere. */
   static final String CMD_NAME = MAC ? "Cmd" : "Ctrl", ALT_NAME = MAC ? "Option" : "Alt";
@@ -94,6 +98,7 @@ final class Keys {
     Selection sel = s.selection();
     if (sel != null) { s.apply(BlockEdits.delete(l.pat, sel), "clear selection"); return; }
     if (l.field(s.sub) == Lane.Field.FX) { s.status = "an Fx command is applied once: " + CMD_NAME + "+Z undoes it"; return; }
+    if (l.field(s.sub) == Lane.Field.CH) { setField(s, l, Lane.Field.CH, 1, "clear ch"); return; }
     if (s.sub > 0) { // the value under the cursor goes back to its default, the note stays
       int sub = l.selSub(s.sub);
       s.apply(BlockEdits.delete(l.pat, new Selection(s.row, s.col, sub, s.row, s.col, sub)), "clear " + l.field(s.sub).label.toLowerCase());
@@ -179,12 +184,12 @@ final class Keys {
     bind(nav, "page_up", ANY, "Up one bar (at the top: previous clip)", (s, k, sh) -> {
       s.select(sh);
       if (s.row == 0 && !sh && !repeating && s.chain(-1)) return;
-      s.row = Math.max(0, s.row - s.lpb * 4);
+      s.row = Math.max(0, s.row - s.barRows());
     });
     bind(nav, "page_down", ANY, "Down one bar (at the end: next clip)", (s, k, sh) -> {
       s.select(sh);
       if (s.row == rows(s) - 1 && !sh && !repeating && s.chain(1)) return;
-      s.row = Math.min(rows(s) - 1, s.row + s.lpb * 4);
+      s.row = Math.min(rows(s) - 1, s.row + s.barRows());
     });
     bind(nav, "home", ANY, "First row", (s, k, sh) -> { s.select(sh); s.row = 0; });
     bind(nav, "end", ANY, "Last row", (s, k, sh) -> { s.select(sh); s.row = rows(s) - 1; });
@@ -242,6 +247,8 @@ final class Keys {
       if (id < 0 || pat.cell(s.row, s.col).key() < 0) { s.status = "no note here"; return; }
       s.apply(Edits.setMute(pat, s.row, s.col, pat.extra(id).mute() ? 0 : 1), "mute note");
     });
+    once(ed, "b", CMD | ALT, "New empty pattern (empty track lane, or after this clip)", (s, k, sh) -> s.newClip());
+    once(ed, "k", CMD | ALT, "Clone the pattern into a new clip after it", (s, k, sh) -> s.cloneClip());
     once(ed, "e", CMD, "Export the pattern as a MIDI file", (s, k, sh) -> s.status = Midi.export(s.L()));
     once(ed, "i", CMD, "Import a MIDI file", (s, k, sh) -> Midi.importInto(s));
 
@@ -271,6 +278,8 @@ final class Keys {
     once(play, "f7", 0, "Free play / stop (Space too, in Free mode)", (s, k, sh) -> { if (s.free) s.play.toggleFreePlay(); else s.status = "Play here needs Free mode (F8)"; });
     once(play, "f7", SHIFT, "Record typed notes while Free plays", rec);
     once(play, "r", CMD | ALT, "Record typed notes while Free plays", rec);
+    once(play, "p", CMD | ALT, "Chain play: Free play runs on through the touching clips", (s, k, sh) -> toggleChain(s));
+    once(play, "o", CMD | ALT, "Free play loops the selected rows (again: whole pattern)", (s, k, sh) -> s.loopFromSelection());
     once(play, "f9", 0, "New row cuts / keeps sounding notes", choke);
     once(play, "c", CMD | ALT, "New row cuts / keeps sounding notes", choke);
     once(play, "f10", 0, "How long Enter plays a note", len);
@@ -284,6 +293,8 @@ final class Keys {
     bind(view, "down", ALT, "Octave down", octDown);
     bind(view, "f2 keypad_multiply", 0, "Octave up", octUp);
     bind(view, "up", ALT, "Octave up", octUp);
+    bind(view, "[", ALT, "MIDI channel of typed notes down", (s, k, sh) -> { s.channel = Math.max(0, s.channel - 1); s.status = "typed notes: channel " + (s.channel + 1); });
+    bind(view, "]", ALT, "MIDI channel of typed notes up", (s, k, sh) -> { s.channel = Math.min(15, s.channel + 1); s.status = "typed notes: channel " + (s.channel + 1); });
     bind(view, "f3", 0, "Fewer lines per beat (kept per clip)", fewer);
     bind(view, "down", CMD | ALT, "Fewer lines per beat (kept per clip)", fewer);
     bind(view, "f4", 0, "More lines per beat (kept per clip)", more);
@@ -300,9 +311,27 @@ final class Keys {
   }
 
   private static void tracksView(State s) {
-    if (!s.multi && s.clip != null && !s.arranger) { s.status = "all tracks needs an arranger clip"; return; }
     s.multi = !s.multi;
     s.reload();
+  }
+
+  /** Chain play on / off (the key and the Bitwig action). */
+  static void toggleChain(State s) {
+    s.chainPlay = !s.chainPlay;
+    int n = s.chainPos()[1];
+    s.status = !s.chainPlay ? "chain play off" : n > 1 ? "chain play: Free play runs through " + n + " touching clips" : "chain play on, but no clip touches this one";
+  }
+
+  /** Key-up: a note recorded by this key ends at the clock beat now, then the sound it holds stops. */
+  static void up(State s, String key) {
+    Rec r = recorded.remove(key);
+    double b = r == null ? Double.NaN : s.play.recBeat();
+    Lane l = s.L();
+    if (!Double.isNaN(b) && l.clip == r.clip()) {
+      List<Change> ch = Edits.recordEnd(l.pat, r.row(), r.col(), b, true);
+      if (!ch.isEmpty()) s.apply(ch, "record length");
+    }
+    s.play.release(key);
   }
 
   private static void zoom(State s, double z) { Options.setZoom(z); s.status = "zoom " + Options.fmt(Options.zoom); }
@@ -406,6 +435,7 @@ final class Keys {
     Pattern pat = l.pat;
     int key = Keymap.key(c, s.octave);
     if (key < 0 || repeat) return true;
+    recorded.remove(k); // a press that does not record leaves no length to set on its key-up
     if (shift && s.scale != null) { // chord of the scale: root, third, fifth from the cursor column on
       Scale sc = s.scale;
       int st = sc.stepOf(key);
@@ -415,7 +445,7 @@ final class Keys {
         int ck = sc.keyOfStep(st + 2 * i);
         if (ck < 0 || ck > 127) continue;
         s.play.hold(k, ck, s.velocity);
-        Placed pl = Edits.enterNoteAt(pat, s.row, s.col + i, ck, s.velocity, 0);
+        Placed pl = Edits.enterNoteAt(pat, s.row, s.col + i, ck, s.velocity, s.channel);
         ch.addAll(pl.changes());
         cols.addAll(pl.addColumns());
       }
@@ -427,18 +457,19 @@ final class Keys {
     s.anchorRow = -1;
     if (shift) { // no scale: the note goes in the next column of the row, a chord typed note by note
       s.col = Math.min(s.col + 1, l.columns() - 1);
-      s.apply(Edits.enterNoteAt(pat, s.row, s.col, key, s.velocity, 0), "note");
+      s.apply(Edits.enterNoteAt(pat, s.row, s.col, key, s.velocity, s.channel), "note");
       return true;
     }
     int rec = s.play.recordRow(); // Free-mode recording: the note lands on the playing row
     if (rec < 0) {
-      s.apply(Edits.enterNoteAt(pat, s.row, s.col, key, s.velocity, 0), "note");
+      s.apply(Edits.enterNoteAt(pat, s.row, s.col, key, s.velocity, s.channel), "note");
       advance(s);
       return true;
     }
     int col = s.col; // a chord or a second take goes to the first free column, never over a recorded note
     while (col < l.columns() - 1 && pat.cell(rec, col).key() != Cell.KEY_EMPTY) col++;
-    s.apply(Edits.enterNoteAt(pat, rec, col, key, s.velocity, 0), "record");
+    s.apply(Edits.enterNoteAt(pat, rec, col, key, s.velocity, s.channel), "record");
+    if (s.status.isEmpty()) recorded.put(k, new Rec(l.clip, rec, col));
     Glue.debug("recorded key " + key + " at row " + rec + " col " + col);
     return true;
   }
@@ -480,12 +511,13 @@ final class Keys {
     if (old < 0) old = f == Lane.Field.PAN || f == Lane.Field.TMB ? 0x80 : f == Lane.Field.CHC ? 0xFF : 0; // the "unset" value
     if (l.locate(s.sub)[1] == 0) {
       if (f == Lane.Field.VEL && digit > 7) { s.status = "velocity is 00-7F"; return true; }
+      if (f == Lane.Field.CH && digit > 1) { s.status = "channel is 01-10"; return true; }
       Lane.pending = new Lane.Pending(l.clip, s.row, s.col, f, Keymap.hex2(digit << 4 | old & 0xF));
       s.sub++;
       return true;
     }
     int high = (p != null ? Integer.parseInt(p.text(), 16) : old) & 0xF0;
-    s.apply(l.set(f, s.row, s.col, high | digit), f.label.toLowerCase());
+    setField(s, l, f, high | digit, f.label.toLowerCase());
     s.sub--;
     advance(s);
     return true;
@@ -500,6 +532,14 @@ final class Keys {
   }
 
   /** Moves down after an entry: by the edit step, or to the next note in the column (F5); past the end wraps to the top. */
+  private static void setField(State s, Lane l, Lane.Field f, int hex, String label) {
+    List<Change> ch = l.set(f, s.row, s.col, hex);
+    if (f != Lane.Field.CH) { s.apply(ch, label); return; }
+    // a channel change removes and re-adds the cell's notes: pin them to their column, or they may jump to another
+    int adds = (int) ch.stream().filter(c -> c instanceof Change.Add || c instanceof Change.AddX).count();
+    s.apply(new Placed(ch, java.util.Collections.nCopies(adds, s.col)), label);
+  }
+
   private static void advance(State s) {
     Pattern p = s.L().pat;
     s.row = s.nextNote ? Audition.advanceToNextNote(p, s.row, s.col, Math.max(1, s.step), true) : Audition.advance(p, s.row, s.step, true);

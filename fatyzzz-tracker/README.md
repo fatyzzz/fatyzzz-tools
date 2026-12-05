@@ -238,12 +238,10 @@ In **Settings → Shortcuts → fatyzzz Tracker** (also in the Commander). They 
 
 ## Not there yet
 
-- Free play does not run on into the next clip (it loops the pattern); no new / clone / reorder patterns.
-- Launcher clips: editing and audition work, but the playhead, Follow, all tracks and track switching follow arranger clips only.
-- Recording stores the row you hit, not how long you held the key.
-- Creating a clip from the tracker; changing the pattern length (change the clip length in Bitwig).
-- Scrolling sideways inside one track with many columns; MIDI CC / automation columns; an instrument column.
-- Hearing only the selected tracks; a Free loop range; time signatures other than 4/4 (a bar is 4 beats).
+- Reordering patterns; dragging MIDI out of the panel; MIDI CC / automation columns.
+- Hearing only the selected tracks in one view (track solo works); an instrument column.
+- Launcher clips: the playhead and Follow follow arranger clips only.
+- Clicking the clip Bitwig already has selected does not rebind the panel (select another clip first).
 
 ## Development
 

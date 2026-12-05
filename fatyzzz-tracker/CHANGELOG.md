@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+- Patterns: Cmd+Option+B makes a new empty clip (in an empty lane, after the clip, or in the next launcher scene), Cmd+Option+K clones the pattern into a new clip after it; "New clip" buttons on an empty panel and on empty lanes. The toolbar's Bars field changes the clip length (one Undo step).
+- Chain play (Cmd+Option+P): Free play runs on through touching arranger clips and wraps to the first; the toolbar shows "Clip n/m".
+- Launcher clips work like arranger clips: all tracks (the same scene on every track), track switching, PageUp / PageDown.
+- Free play loops the selected rows (Cmd+Option+O, again for the whole pattern).
+- Track solo: an S button on each track header in the all-tracks view; Shift+Enter and Free play sound only the soloed tracks.
+- Recording keeps how long you held the key, rounded to rows.
+- CH column: the note's MIDI channel (01-16).
+- Time signatures: bars follow the clip's signature (3/4, 6/8 ...).
+- Note columns scroll sideways inside one track when they do not fit; "< n" / "n >" show the hidden ones.
+- The trackpad scrolls like the rest of macOS (natural scrolling), one row per line, slower than before.
+- The Bitwig palette follows theme mods (Framework: Themes): value fields use the theme's "Grey 2".
+- Fixed: the toolbar vanished on a lane without a clip.
+
 ## 0.1.0
 
 First release.

@@ -1,11 +1,14 @@
 package io.github.fatyzzz.tracker;
 
 import io.github.fatyzzz.tracker.core.Audition;
+import io.github.fatyzzz.tracker.core.Block;
+import io.github.fatyzzz.tracker.core.BlockEdits;
 import io.github.fatyzzz.tracker.core.Change;
 import io.github.fatyzzz.tracker.core.Placed;
 import io.github.fatyzzz.tracker.core.Selection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What the tracker shows and edits: one lane per track (several side by side in multi-track view), the cursor,
@@ -35,6 +38,11 @@ final class State {
   Audition.Length length = Audition.Length.UNTIL_NEXT;
   String status = "";
   boolean help; // the `?` key list is shown over the grid
+  boolean chainPlay; // Free play runs on through the touching clips of the track
+  int loopFrom = -1, loopTo = -1; // Free play loops rows loopFrom..loopTo (both included); -1 = the whole pattern
+  final Set<Object> soloTracks = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()); // tracks heard alone in all-tracks play; empty = all
+  int channel; // MIDI channel 0-15 of typed notes
+  static final int NEW_BARS = 4; // length of a new pattern, the size the empty panel shows
   static final String EDIT_OFF = "EDIT is off: keys only play (Esc turns it on)";
 
   State(Runnable repaint) { this.repaint = repaint; }
@@ -111,7 +119,7 @@ final class State {
     lanes = List.of(new Lane(null, null, false)); // the cursor goes to the bound clip's lane
     lane = 0;
     anchorRow = -1;
-    if (multi && !arranger && clip != null) status = "all tracks needs an arranger clip";
+    loopFrom = loopTo = -1;
     reload();
   }
 
@@ -135,6 +143,12 @@ final class State {
         double off = c == null ? 0 : Glue.toContent(c, start);
         ls.add(new Lane(t, c, true, Double.isNaN(off) ? 0 : off));
       }
+    } else if (multi && clip != null) { // launcher: each track shows its clip in the bound clip's scene, from beat 0
+      int scene = Glue.sceneIndex(clip);
+      for (Object t : Glue.trackList(clip)) {
+        if (t == curTrack) { bound = ls.size(); ls.add(new Lane(t, clip, false)); continue; }
+        ls.add(new Lane(t, scene < 0 ? null : Glue.sceneClip(t, scene), false));
+      }
     }
     if (ls.isEmpty()) ls.add(new Lane(curTrack, clip, arranger));
     else Glue.debug("tracks view: " + ls.size() + " tracks, " + ls.stream().filter(x -> x.clip != null).count() + " with a clip at the bound clip's start");
@@ -145,8 +159,8 @@ final class State {
     boundView = v;
     double rowBeats = 1.0 / lpb, beats = 0;
     for (Lane l : ls) { l.readNotes(); beats = Math.max(beats, l.wantedBeats()); }
-    int rows = Math.max(lpb * 4, (int) Math.ceil(beats / rowBeats - 1e-9));
-    if (beats == 0) rows = lpb * 16;
+    int rows = Math.max(barRows(), (int) Math.ceil(beats / rowBeats - 1e-9));
+    if (beats == 0) rows = barRows() * NEW_BARS;
     for (Lane l : ls) { l.build(rowBeats, rows); l.save(); }
     Object keep = L().track;
     lanes = ls;
@@ -158,6 +172,7 @@ final class State {
     col = Math.min(col, L().columns() - 1);
     sub = Math.min(sub, L().lastSub());
     if (anchorRow >= rows) anchorRow = -1;
+    if (loopTo >= rows) loopFrom = loopTo = -1;
     repaint();
   }
 
@@ -181,28 +196,191 @@ final class State {
       status = "no clips in the arranger yet";
       return;
     }
-    if (!arranger) { status = "switching tracks works with arranger clips only"; return; }
-    int i = ts.indexOf(Glue.trackOf(clip));
+    boolean arr = arranger;
+    int i = ts.indexOf(Glue.trackOf(clip)), scene = arr ? -1 : Glue.sceneIndex(clip);
     double start = Glue.timelineStart(clip);
     for (int k = 1; k < ts.size(); k++) {
       Object t = ts.get(Math.floorMod(i + d * k, ts.size()));
-      Object c = Glue.arrangerClipAt(t, start);
-      if (c != null) { bind(c, true); Glue.selectTrack(t); return; }
+      Object c = arr ? Glue.arrangerClipAt(t, start) : scene < 0 ? null : Glue.sceneClip(t, scene);
+      if (c != null) { bind(c, arr); Glue.selectTrack(t); return; }
     }
-    status = "no other track has a clip here";
+    status = arr ? "no other track has a clip here" : "no other track has a clip in this scene";
   }
 
-  /** Next / previous arranger clip on the current track (pattern chain); false (and a status) at the end of the chain. */
+  /** Shows another clip: in all-tracks view it becomes the bound clip and the lanes follow, else it is bound. */
+  private void open(Object c, boolean arr) {
+    if (multi) { clip = c; arranger = arr; reload(); } else bind(c, arr);
+  }
+
+  /** Next / previous clip on the current track: the arranger neighbour, or the launcher clip in the next / previous
+   *  scene; false (and a status) when there is none. */
   boolean chain(int d) {
     Lane l = L();
-    if (!l.arranger || l.clip == null || l.track == null) { status = "clip chaining needs an arranger clip"; return false; }
-    List<Object> cs = Glue.arrangerClips(l.track);
-    int i = cs.indexOf(l.clip) + d;
-    if (i < 0 || i >= cs.size() || cs.indexOf(l.clip) < 0) { status = d > 0 ? "last clip on this track" : "first clip on this track"; return false; }
-    Object next = cs.get(i);
-    if (multi) { clip = next; arranger = true; reload(); } else bind(next, true);
+    if (l.clip == null || l.track == null) { status = "no clip to step from"; return false; }
+    Object next;
+    if (l.arranger) {
+      List<Object> cs = Glue.arrangerClips(l.track);
+      int i = cs.indexOf(l.clip) + d;
+      if (i < 0 || i >= cs.size() || cs.indexOf(l.clip) < 0) { status = d > 0 ? "last clip on this track" : "first clip on this track"; return false; }
+      next = cs.get(i);
+    } else {
+      // shortcut: steps to the adjacent scene only, an empty slot stops it; skip empty slots once Glue gives a scene count
+      int sc = Glue.sceneIndex(l.clip) + d;
+      next = sc < 0 || sc - d < 0 ? null : Glue.sceneClip(l.track, sc);
+      if (next == null) { status = "no clip in the " + (d > 0 ? "next" : "previous") + " scene of this track"; return false; }
+    }
+    open(next, l.arranger);
     row = d > 0 ? 0 : rows() - 1;
     return true;
+  }
+
+  /** The run of touching arranger clips (each starts where the one before ends) that holds the cursor lane's clip,
+   *  in arranger order; empty without an arranger clip. */
+  private List<Object> chainRun() {
+    Lane l = L();
+    if (!l.arranger || l.clip == null || l.track == null) return List.of();
+    List<Object> cs = Glue.arrangerClips(l.track);
+    int a = cs.indexOf(l.clip), b = a;
+    if (a < 0) return List.of();
+    while (a > 0 && touching(cs.get(a - 1), cs.get(a))) a--;
+    while (b < cs.size() - 1 && touching(cs.get(b), cs.get(b + 1))) b++;
+    return cs.subList(a, b + 1);
+  }
+
+  private static boolean touching(Object x, Object y) { return Math.abs(Glue.timelineEnd(x) - Glue.timelineStart(y)) < 1e-6; }
+
+  /** Chain play, at the end of a pass: the next clip of the run, the first after the last; false when the run is one clip. */
+  boolean chainNext() {
+    List<Object> run = chainRun();
+    if (run.size() < 2) return false;
+    open(run.get((run.indexOf(L().clip) + 1) % run.size()), true);
+    return true;
+  }
+
+  /** {index, count} of the cursor lane's clip in its run of touching clips; {0, 0} without an arranger clip. */
+  int[] chainPos() {
+    List<Object> run = chainRun(); // List.of().indexOf(null) throws, so ask only a non-empty run
+    return run.isEmpty() ? new int[] {0, 0} : new int[] {Math.max(0, run.indexOf(L().clip)), run.size()};
+  }
+
+  /** Beats in a bar of the bound clip's time signature (4/4 when unknown). */
+  double barBeats() {
+    int[] ts = Clips.timeSignature(clip);
+    return ts == null || ts.length < 2 || ts[0] <= 0 || ts[1] <= 0 ? 4 : ts[0] * 4.0 / ts[1];
+  }
+
+  /** Rows in one bar at the current LPB. */
+  int barRows() { return Math.max(1, (int) Math.round(lpb * barBeats())); }
+
+  // ---------------- clips: new, clone, length ----------------
+
+  /** A new empty pattern on the cursor lane's track: an empty all-tracks lane gets it at the bound clip's time (launcher:
+   *  its scene), a lane with a clip right after it (launcher: the next scene); with nothing bound, the selected track
+   *  at the playhead's bar. */
+  void newClip() {
+    if (!edit) { status = EDIT_OFF; return; }
+    boolean arr = clip == null || arranger;
+    Object c = make(L(), NEW_BARS * barBeats());
+    if (c == null) return;
+    int keep = lpb;
+    open(c, arr);
+    if (lpb != keep) setLpb(keep);
+    status = "new pattern: " + NEW_BARS + " bars";
+  }
+
+  /** A copy of the cursor lane's clip right after it (launcher: the next scene), with all its notes. */
+  void cloneClip() {
+    if (!edit) { status = EDIT_OFF; return; }
+    Lane l = L();
+    if (l.prClip == null) { status = l.clip == null ? "no clip to clone" : NOT_NOTES; return; }
+    if (l.offset > 0) { status = "this lane shows the clip from its middle: open the clip itself to clone it"; return; }
+    Block all = l.pat.columns() == 0 ? null : BlockEdits.copy(l.pat, Selection.all(l.pat));
+    Object c = make(l, Glue.length(l.clip));
+    if (c == null) return;
+    int keep = lpb; // the block's rows are at this LPB
+    open(c, l.arranger);
+    if (lpb != keep) setLpb(keep);
+    if (all != null) apply(BlockEdits.paste(L().pat, 0, 0, all, BlockEdits.PasteMode.OVERWRITE), "clone pattern");
+    if (status.isEmpty()) status = "pattern cloned";
+  }
+
+  /** Makes an empty clip `beats` long where newClip / cloneClip put it; null with a status when it has no room or Bitwig
+   *  refused (Clips logs why). */
+  private Object make(Lane l, double beats) {
+    Object track = l.track != null ? l.track : Clips.selectedTrack(clip);
+    if (track == null) { status = "no track for a new clip: select a track first"; return null; }
+    if (clip != null && !arranger) {
+      Object from = l.clip != null ? l.clip : clip;
+      int scene = Glue.sceneIndex(from);
+      if (scene < 0) { status = "the clip's scene is unknown"; return null; }
+      if (l.clip != null) scene++;
+      if (Glue.sceneClip(track, scene) != null) { status = "scene " + (scene + 1) + " of " + Glue.name(track) + " already has a clip"; return null; }
+      Object c = Clips.createInSlot(track, scene, beats);
+      if (c == null) status = "no clip made (see the log)";
+      return c;
+    }
+    List<Object> cs = Glue.arrangerClips(track);
+    double start = l.clip != null ? Glue.timelineEnd(l.clip) : clip != null ? Glue.timelineStart(clip) : playheadBar();
+    if (Double.isNaN(start)) { status = "the clip's place in the arranger is unknown"; return null; }
+    for (Object c : cs) // Bitwig's insert clears what it covers, so a clip in the way means no
+      if (Glue.timelineStart(c) < start + beats - 1e-6 && Glue.timelineEnd(c) > start + 1e-6) {
+        status = "no room on " + Glue.name(track) + ": clip \"" + Glue.clipName(c) + "\" is in the way";
+        return null;
+      }
+    Object c = Clips.create(track, start, beats);
+    if (c == null) status = "no clip made (see the log)";
+    return c;
+  }
+
+  /** Arranger beat of the bar the playhead is in (0 when unreadable). */
+  private double playheadBar() {
+    try {
+      bitwig.obf.OnD t = Glue.transport();
+      double at = t == null ? 0 : t.bcT().getDoubleValue(), bar = barBeats();
+      return Math.max(0, Math.floor(at / bar + 1e-9) * bar);
+    } catch (Throwable e) { Glue.log("playhead: " + e); return 0; }
+  }
+
+  /** Sets the cursor lane's clip to `bars` bars; refuses to grow into the next arranger clip. */
+  void resizeClip(int bars) {
+    if (!edit) { status = EDIT_OFF; return; }
+    Lane l = L();
+    if (l.clip == null) { status = "no clip to resize"; return; }
+    if (bars < 1) { status = "a pattern is at least one bar"; return; }
+    double beats = bars * barBeats();
+    if (l.arranger) {
+      double start = Glue.timelineStart(l.clip);
+      for (Object c : Glue.arrangerClips(l.track))
+        if (c != l.clip && Glue.timelineStart(c) > start + 1e-6 && Glue.timelineStart(c) < start + beats - 1e-6) {
+          status = "no room: clip \"" + Glue.clipName(c) + "\" comes next";
+          return;
+        }
+    }
+    if (!Clips.setLength(l.clip, beats)) { status = "length not changed (see the log)"; return; }
+    status = "pattern is " + bars + (bars == 1 ? " bar" : " bars");
+    reload();
+  }
+
+  // ---------------- Free play loop, all-tracks solo ----------------
+
+  /** Free play loops the selected rows; without a selection, or with the same rows again, the loop goes off. */
+  void loopFromSelection() {
+    Selection sel = selection();
+    if (sel == null || sel.r0() == loopFrom && sel.r1() == loopTo) {
+      status = loopFrom < 0 ? "select rows first (Shift+Up/Down), then loop them" : "loop off";
+      loopFrom = loopTo = -1;
+      return;
+    }
+    loopFrom = sel.r0();
+    loopTo = Math.min(sel.r1(), rows() - 1);
+    status = "Free play loops " + (loopTo - loopFrom + 1) + " rows";
+  }
+
+  /** Adds a lane's track to the tracks heard alone in all-tracks play, or takes it out. */
+  void toggleSoloTrack(int i) {
+    if (i < 0 || i >= lanes.size() || lanes.get(i).track == null) return;
+    Object t = lanes.get(i).track;
+    if (!soloTracks.remove(t)) soloTracks.add(t);
   }
 
   // ---------------- edits ----------------

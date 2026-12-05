@@ -62,7 +62,7 @@ final class TrackerGrid extends dwF {
 
   @Override
   public void iy_() { // disposed
-    Glue.guard("close", () -> { LIVE.remove(this); s.play.dispose(); });
+    Glue.guard("close", () -> { LIVE.remove(this); s.play.dispose(); Clips.launcherBeat(null); });
     super.iy_();
   }
 
@@ -105,6 +105,10 @@ final class TrackerGrid extends dwF {
     m.Gef("Tracker");
     item(m, "Insert a row in this column  (" + alt + "+" + bs + ")", false, () -> s.apply(Edits.insertRow(s.L().pat, s.row, s.col), "insert row"));
     item(m, "Insert a row in all columns  (" + cmd + "+" + alt + "+" + bs + ")", false, () -> s.apply(Edits.insertRow(s.L().pat, s.row, -1), "insert row"));
+    item(m, "New clip  (" + cmd + "+" + alt + "+B)", false, s::newClip);
+    item(m, "Clone this clip  (" + cmd + "+" + alt + "+K)", false, s::cloneClip);
+    item(m, "Loop the selected rows in Free play  (" + cmd + "+" + alt + "+O)", s.loopFrom >= 0, s::loopFromSelection);
+    item(m, "Chain play: go on with the next touching clip  (" + cmd + "+" + alt + "+P)", s.chainPlay, () -> Keys.toggleChain(s));
     Lane cur = s.L();
     dMt cols = m.sCA("Columns on this track");
     for (Lane.Field f : Lane.Field.values())
@@ -264,26 +268,27 @@ final class TrackerGrid extends dwF {
         Glue.guard("wheel", () -> {
           double d = e.kwH() != 0 ? e.kwH() : e.y3f();
           Glue.debug("wheel " + o + " iFu=" + e.iFu() + " kwH=" + e.kwH() + " y3f=" + e.y3f() + " af=" + e.af() + " Hqm=" + e.Hqm());
-          if (e.iFu() != null && e.iFu().beI()) { // horizontal: the next / previous track in the all-tracks view
+          if (e.iFu() != null && e.iFu().beI()) { // horizontal: the next / previous track in the all-tracks view, else note column
             wheelSide += d;
             int n = (int) wheelSide;
             if (n == 0) return;
             wheelSide -= n;
-            if (s.lanes.size() < 2) return;
-            s.lane = Math.max(0, Math.min(s.lanes.size() - 1, s.lane - n));
+            // + n: content follows the fingers like the rest of macOS (natural scrolling); - n felt reversed
+            if (s.lanes.size() < 2) s.col = Math.max(0, Math.min(s.L().columns() - 1, s.col + n)); // the view follows the cursor
+            else s.lane = Math.max(0, Math.min(s.lanes.size() - 1, s.lane + n));
             s.anchorRow = -1;
             Painter.clampCursor(s);
             repaint();
             return;
           }
-          wheelRest += d; // kwH counts lines (3.0 for one agent scroll of 3; trackpads give fractions)
+          wheelRest += d / 3; // kwH counts lines, 3 per notch; a row per line felt too fast on a trackpad
           int n = (int) wheelRest;
           if (n == 0) return;
           wheelRest -= n;
           Painter.Hot h = painter.hotAt(x, y);
           if (h != null && h.step() != null) { h.step().accept(Integer.signum(n)); repaint(); return; } // over a number field: one step per notch
           if (h != null) return;
-          s.row = Math.max(0, Math.min(s.rows() - 1, s.row - n));
+          s.row = Math.max(0, Math.min(s.rows() - 1, s.row + n)); // natural scrolling, see above
           repaint();
         });
       }
@@ -370,7 +375,7 @@ final class TrackerGrid extends dwF {
 
   @Override
   public boolean Gef(eqt e) {
-    Glue.guard("key up", () -> s.play.release(Options.remap(Keys.name(e)))); // only the note held by this key stops
+    Glue.guard("key up", () -> Keys.up(s, Options.remap(Keys.name(e)))); // ends a recorded note; only the note held by this key stops
     return false;
   }
 

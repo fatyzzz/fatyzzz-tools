@@ -26,7 +26,8 @@ final class Midi {
       String base = fileName(l.name + "-" + Glue.clipName(l.clip));
       Path f = DIR.resolve(base + ".mid");
       for (int i = 2; Files.exists(f); i++) f = DIR.resolve(base + "-" + i + ".mid");
-      Files.write(f, Smf.write(l.pat, Glue.tempo(l.clip), l.name, 4, 4), java.nio.file.StandardOpenOption.CREATE_NEW); // shortcut: always 4/4, read the clip signature when 3/4 export is needed
+      int[] ts = Clips.timeSignature(l.clip);
+      Files.write(f, Smf.write(l.pat, Glue.tempo(l.clip), l.name, ts[0], ts[1]), java.nio.file.StandardOpenOption.CREATE_NEW);
       Glue.debug("exported " + f);
       return "exported " + home(f);
     } catch (Exception e) {

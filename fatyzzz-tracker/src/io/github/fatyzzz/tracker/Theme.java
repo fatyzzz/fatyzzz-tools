@@ -22,6 +22,7 @@ final class Theme {
   int toolbar, line, header, headerSel, text, textDim, label, toggle, toggleText, seam, field, hint, hintKey, hintText,
       unfocused, mute, solo;
   int mutedText; // notes and values of a muted column or note: quiet but readable
+  int ch; // the note's MIDI channel column: a dimmed note colour, it rarely matters
 
   private Theme(int... c) {
     int i = 0;
@@ -33,6 +34,7 @@ final class Theme {
     toggle = c[i++]; toggleText = c[i++]; seam = c[i++]; field = c[i++]; hint = c[i++]; hintKey = c[i++]; hintText = c[i++];
     unfocused = c[i++]; mute = c[i++]; solo = c[i];
     mutedText = mix(bg, text, 0.4);
+    ch = mix(bg, note, 0.7);
   }
 
   private static int[] bitwigDefaults() {
@@ -93,17 +95,16 @@ final class Theme {
   }
 
   /**
-   * The design values, re-based on the active Bitwig theme. Stock themes have "Hole", "Top Level Timeline Header
-   * Background" and an orange "Knob Value Color"; .bte themes have "Grey 0-6" and "Accent (default)" instead. Whatever
-   * is missing keeps the design value, shifted to the theme's window brightness. Theme colours may be translucent, so
-   * each is laid over the surface it sits on.
+   * The design values, re-based on the active Bitwig theme. Only run-time keys are read ("Grey 0-6", "Accent (default)",
+   * ...): names of Bitwig's default.theme file such as "Hole" do not exist for a mod. A .bte theme (Framework: Themes)
+   * replaces these same keys at startup, so the panel follows it. Whatever is missing keeps the design value. Theme
+   * colours may be translucent, so each is laid over the surface it sits on.
    */
   private static Theme fromBitwig(dwF w) {
     Theme t = new Theme(bitwigDefaults());
     int win = over(0x2e2e2e, key(w, "Window background"));
     t.bg = over(mix(win, 0, 0.25), key(w, "Grey 3"));
     SZB bar = key(w, "Grey 5");
-    if (bar == null) bar = key(w, "Top Level Timeline Header Background");
     t.toolbar = t.header = over(mix(win, 0xffffff, 0.02), bar);
     t.text = over(t.text, key(w, "Light Text"));
     if (lum(t.text) < lum(t.bg) + 80) return BUZZ; // a light theme: the light palette, not a dark panel inside a light Bitwig
@@ -117,13 +118,12 @@ final class Theme {
     t.emptyBeat = mix(t.bg, t.text, 0.24);
     t.unfocused = mix(t.bg, t.text, 0.5);
     t.mutedText = mix(t.bg, t.text, 0.4);
+    t.ch = mix(t.bg, t.note, 0.7);
     t.line = mix(t.toolbar, 0, 0.25);
     t.seam = mix(t.toolbar, 0, 0.4);
     t.headerSel = mix(t.header, t.band, 0.05);
     t.hint = mix(t.bg, t.toolbar, 0.5);
-    SZB accent = key(w, "Accent (default)");
-    if (accent == null) accent = key(w, "Knob Value Color");
-    t.accent = t.mute = over(t.accent, accent);
+    t.accent = t.mute = over(t.accent, key(w, "Accent (default)"));
     t.record = over(t.record, key(w, "Record button color"));
     t.free = over(t.free, key(w, "Display Loop Markers"));
     t.solo = over(t.solo, key(w, "Monitoring buttons color"));
@@ -133,10 +133,7 @@ final class Theme {
     t.textDim = t.hintText = over(t.toolbar, key(w, "Subtle Light Text"));
     t.hintKey = mix(t.toolbar, t.text, 0.8);
     t.label = mix(t.header, t.text, 0.6);
-    SZB field = key(w, "Hole (dark)");
-    if (field == null) field = key(w, "Field background");
-    t.field = over(mix(t.bg, 0, 0.25), field);
-    if (lum(t.field) > lum(t.toolbar)) t.field = mix(t.bg, 0, 0.25); // stock "Field background" is a light text box
+    t.field = over(mix(t.bg, 0, 0.25), key(w, "Grey 2")); // one step below the panel, like Bitwig's dark value fields
     return t;
   }
 

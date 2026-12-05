@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.IntConsumer;
 
 /**
@@ -37,7 +38,8 @@ final class Painter {
   int visible = 1; // rows that fit
   boolean holdTop; // a mouse drag is selecting: the view does not re-centre under the pointer
   final List<Hot> hots = new ArrayList<>();
-  private final List<double[]> laneX = new ArrayList<>(); // per lane on screen: x of its first column, lane index
+  private final List<double[]> laneX = new ArrayList<>(); // per lane on screen: x of its first shown column, lane index, that column
+  private final Map<Lane.View, Integer> firstCol = new WeakHashMap<>(); // per track view: note columns scrolled off to the left
   private int cur, hiddenLeft, hiddenRight; // cursor lane (clamped), lanes off screen on each side
   private int rowDigits = 2, helpFirst;
   private double limit = Double.MAX_VALUE; // toolbar controls that would end past this are not drawn (they are in the menu)
@@ -72,13 +74,14 @@ final class Painter {
       int i = (int) laneX.get(j)[1];
       if (x < laneX.get(j)[0] || i >= s.lanes.size()) continue;
       Lane l = s.lanes.get(i);
+      int fc = (int) laneX.get(j)[2];
       double rel = (x - laneX.get(j)[0]) / cw;
-      int c = Math.min(l.columns() - 1, (int) (rel / l.colChars()));
-      int ch = (int) (rel - c * l.colChars());
+      int c = Math.min(l.columns() - 1, fc + (int) (rel / l.colChars()));
+      int ch = (int) (rel - (c - fc) * l.colChars());
       int sub = l.subAt(ch);
       return new int[] {i, r, c, Math.min(sub, l.lastSub())};
     }
-    return new int[] {(int) laneX.get(0)[1], r, 0, 0};
+    return new int[] {(int) laneX.get(0)[1], r, (int) laneX.get(0)[2], 0};
   }
 
   /** After the cursor lane changed by mouse: keeps column and digit inside that lane. */
@@ -320,7 +323,7 @@ final class Painter {
   }
 
   private int fieldColour(Lane.Field f) {
-    return switch (f) { case VEL -> t.vel; case DLY -> t.dly; case PAN -> t.pan; case TMB -> t.tmb; case PRS -> t.prs; case CHC -> t.chc; default -> t.fx; };
+    return switch (f) { case VEL -> t.vel; case DLY -> t.dly; case PAN -> t.pan; case TMB -> t.tmb; case PRS -> t.prs; case CHC -> t.chc; case CH -> t.ch; default -> t.fx; };
   }
 
   /** Draws `s` one character per cell from x; a '.' is an empty cell, drawn as a small centred dot. */
@@ -406,18 +409,22 @@ final class Painter {
     // lanes on screen: scroll sideways so the cursor's lane is visible
     cur = Math.max(0, Math.min(s.lane, s.lanes.size() - 1));
     double gx = rowNumW() + cw;
+    // and inside the cursor's lane, so the cursor column fits even when that lane is the only one on screen
+    Lane cl = s.lanes.get(cur);
+    int fit = Math.max(1, (int) ((w - gx - cw) / (cl.colChars() * cw))), cc = Math.min(s.col, cl.columns() - 1);
+    if (!holdTop) firstCol.put(cl.view, Math.max(cc - fit + 1, Math.min(cc, Math.min(firstCol(cl), cl.columns() - fit)))); // a drag keeps columns under the pointer
     int first = Math.max(0, Math.min(s.firstLane, cur));
     while (first < cur) {
       double need = gx;
-      for (int i = first; i <= cur; i++) need += (s.lanes.get(i).columns() * s.lanes.get(i).colChars() + 1) * cw;
+      for (int i = first; i <= cur; i++) need += laneW(s.lanes.get(i));
       if (need <= w) break;
       first++;
     }
     s.firstLane = first;
     int lastFull = first - 1;
     for (int i = first; i < s.lanes.size() && gx < w; i++) {
-      laneX.add(new double[] {gx, i});
-      gx += (s.lanes.get(i).columns() * s.lanes.get(i).colChars() + 1) * cw;
+      laneX.add(new double[] {gx, i, firstCol(s.lanes.get(i))});
+      gx += laneW(s.lanes.get(i));
       if (gx <= w + cw) lastFull = i;
     }
     hiddenLeft = first;
@@ -435,6 +442,12 @@ final class Painter {
     s.top = Math.max(0, Math.min(s.top, Math.max(0, rows - visible))); // never a blank band above or below the pattern
   }
 
+  /** First note column shown of a lane (0..columns-1). */
+  private int firstCol(Lane l) { return Math.max(0, Math.min(firstCol.getOrDefault(l.view, 0), l.columns() - 1)); }
+
+  /** Width of a lane's shown columns plus the gap before the next lane. */
+  private double laneW(Lane l) { return ((l.columns() - firstCol(l)) * l.colChars() + 1) * cw; }
+
   private void grid(State s, double w, boolean focused) {
     int rows = s.rows(), n = laneX.size();
     boolean hasSel = s.anchorRow >= 0;
@@ -450,15 +463,22 @@ final class Painter {
       ends[j] = l.prClip == null ? 0 : playableRows(l);
     }
     int cc = focused ? t.accent : t.unfocused; // the cursor
+    int barRows = Math.max(1, s.barRows());
+    double dd = Math.max(2, Math.round(2 * u));
     for (int i = 0; i <= visible; i++) {
       int r = s.top + i;
       double y = gridTop + i * rowH;
       if (y >= gridBottom) break;
       if (r >= rows) { rect(0, y, w, gridBottom - y, t.outside); break; }
-      boolean isBar = r % (s.lpb * 4) == 0, isBeat = r % s.lpb == 0, playing = r == s.playRow;
+      boolean isBar = r % barRows == 0, isBeat = r % s.lpb == 0, playing = r == s.playRow;
       int rowCol = isBar ? t.bar : isBeat ? t.beat : t.bg;
       if (playing) rowCol = Theme.mix(rowCol, t.band, 0.16);
       if (rowCol != t.bg) rect(0, y, w, rowH, rowCol);
+      if (s.loopFrom >= 0 && r >= s.loopFrom && r <= s.loopTo) { // the Free loop: a tinted gutter with a line at each end
+        rect(3 * u, y, rowNumW() - 3 * u, rowH, Theme.mix(rowCol, t.free, 0.2));
+        if (r == s.loopFrom) rect(3 * u, y, rowNumW() - 3 * u, px, t.free);
+        if (r == s.loopTo) rect(3 * u, y + rowH - px, rowNumW() - 3 * u, px, t.free);
+      }
       if (playing) rect(0, y, 3 * u, rowH, s.free ? t.free : t.playMark);
       String num = rowName(r);
       cells(rowNumW() - cw * 0.5 - num.length() * cw, y, num, playing || isBar ? t.rowNumBar : isBeat ? t.rowNumBeat : t.rowNum, 0);
@@ -467,7 +487,8 @@ final class Painter {
         int li = (int) laneX.get(j)[1];
         Lane l = ls[j];
         List<Lane.Field> fs = fss.get(j);
-        double lx = laneX.get(j)[0], lw = l.columns() * l.colChars() * cw;
+        int fc = (int) laneX.get(j)[2];
+        double lx = laneX.get(j)[0], lw = (l.columns() - fc) * l.colChars() * cw;
         boolean cursorRow = li == cur && r == s.row;
         if (l.prClip == null) { // no note clip here (none, or audio): dimmed, no cells, the cursor still shows
           rect(lx - cw + px, y, lw + cw - px, rowH, t.outside);
@@ -478,15 +499,17 @@ final class Painter {
         int base = past ? Theme.mix(rowCol, t.outside, 0.7) : rowCol;
         if (cursorRow && !playing) base = Theme.mix(base, t.band, 0.08);
         if (base != rowCol) rect(lx - cw + px, y, lw + cw - px, rowH, base);
-        for (int c = 0; c < l.columns(); c++) {
-          double cx = lx + c * l.colChars() * cw;
+        for (int c = fc; c < l.columns(); c++) {
+          double cx = lx + (c - fc) * l.colChars() * cw;
+          if (cx >= w) break;
           if (li == cur && hasSel && r >= selR0 && r <= selR1 && c >= selC0 && c <= selC1) {
-            double x0 = c == selC0 ? cx - px : cx - cw + px, x1 = cx + (l.colChars() - 1) * cw + px;
+            double x0 = c == Math.max(selC0, fc) ? cx - px : cx - cw + px, x1 = cx + (l.colChars() - 1) * cw + px;
             rect(x0, y, x1 - x0, rowH, Theme.mix(base, t.accent, 0.18));
           }
           Cell cell = l.pat.cell(r, c);
           boolean on = cell.key() >= 0, muted = past || masks[j].length > c && masks[j][c] || on && l.pat.extra(cell.noteId()).mute();
           cells(cx, y, noteText(cell), muted ? t.mutedText : cell.key() == Cell.KEY_OFF ? t.off : t.note, dot);
+          if (on && l.pat.notesAt(r, c).size() > 1) rect(cx + 3 * cw + (cw - dd) / 2, y + 2 * u, dd, dd, muted ? t.mutedText : t.note); // more notes (Fx R/A copies) than the cell shows
           if (l.endsOffGrid(r, c)) rect(cx - cw * 0.8, y + rowH / 2, cw * 0.6, px, Theme.mix(base, t.off, 0.7)); // a note ends inside this row
           for (int fi = 0; fi < fs.size(); fi++) {
             Lane.Field f = fs.get(fi);
@@ -513,8 +536,9 @@ final class Painter {
       int li = (int) laneX.get(j)[1];
       Lane l = ls[j];
       double lx = laneX.get(j)[0];
-      if (li == cur && hasSel) {
-        double x0 = lx + selC0 * l.colChars() * cw - px, x1 = lx + ((selC1 + 1) * l.colChars() - 1) * cw + px;
+      int fc = (int) laneX.get(j)[2];
+      if (li == cur && hasSel && selC1 >= fc) {
+        double x0 = lx + (Math.max(selC0, fc) - fc) * l.colChars() * cw - px, x1 = lx + ((selC1 + 1 - fc) * l.colChars() - 1) * cw + px;
         double y0 = Math.max(gridTop, gridTop + (selR0 - s.top) * rowH), y1 = Math.min(gridBottom, gridTop + (selR1 + 1 - s.top) * rowH);
         int bc = Theme.mix(t.bg, t.accent, 0.6);
         if (y1 > y0) {
@@ -531,15 +555,33 @@ final class Painter {
         rect(lx - cw + px, gridTop, 2 * u, gridBottom - gridTop, sc);
       }
       if (j > 0) rect(lx - cw, gridTop, px, gridBottom - gridTop, t.line);
+      if (l.clip == null && l.track != null && s.lanes.size() > 1) { // an all-tracks lane without a clip: make one here
+        use(ui);
+        boolean room = tw("New clip") + 16 * u <= (l.columns() - fc) * l.colChars() * cw;
+        final int laneIndex = li;
+        button(lx, gridTop + 4 * u, room ? "New clip" : "+", () -> { s.lane = laneIndex; s.anchorRow = -1; clampCursor(s); s.newClip(); },
+            "Make a new note clip on " + l.name + " here");
+      }
     }
-    if (s.clip == null) emptyText(w, "Click a note clip in the arranger or the launcher to edit it here.",
-        "No clip yet? Double-click an empty spot on an instrument track.",
-        "Then click this panel and press Z X C V B N M: your keyboard is a piano. Enter plays the row.");
-    else if (s.lanes.size() == 1 && s.L().prClip == null) emptyText(w, "This is an audio clip. The tracker edits note clips: click a clip on an instrument track.");
+    if (s.clip == null) {
+      double y = emptyText(w, "Click a note clip in the arranger or the launcher to edit it here.",
+          "No clip yet? Click New clip, or double-click an empty spot on an instrument track.",
+          "Then click this panel and press Z X C V B N M: your keyboard is a piano. Enter plays the row.");
+      button(Math.max(8 * u, (w - tw("New clip") - 16 * u) / 2), y + 4 * u, "New clip", s::newClip, "Make a new note clip on the selected track, at the playhead");
+    } else if (s.lanes.size() == 1 && s.L().prClip == null) emptyText(w, "This is an audio clip. The tracker edits note clips: click a clip on an instrument track.");
   }
 
-  /** Centred lines over the grid for a panel with nothing to edit. */
-  private void emptyText(double w, String... lines) {
+  /** A button face like the toolbar's off toggles, anywhere; its click area is the face. */
+  private void button(double x, double y, String label, Runnable click, String tip) {
+    double bw = toggleW(label, false);
+    int fill = lit(t.toggle, x, y, bw, ctlH);
+    round(x, y, bw, ctlH, 3 * u, fill);
+    text(x + 8 * u, y, ctlH, label, t.toggleText);
+    hots.add(new Hot(x, y, bw, ctlH, click, null, tip, false));
+  }
+
+  /** Centred lines over the grid for a panel with nothing to edit; returns the y below the last one. */
+  private double emptyText(double w, String... lines) {
     use(ui);
     double lh = Math.round(fH * 1.6), y = Math.max(gridTop + 8 * u, (gridTop + gridBottom) / 2 - lines.length * lh / 2);
     for (String line : lines) {
@@ -547,6 +589,7 @@ final class Painter {
       text(Math.max(8 * u, (w - tw(s)) / 2), y, lh, s, t.text);
       y += lh;
     }
+    return y;
   }
 
   // ---------------- track headers ----------------
@@ -559,7 +602,8 @@ final class Painter {
       double[] lane = laneX.get(j);
       int li = (int) lane[1];
       Lane l = s.lanes.get(li);
-      double lx = lane[0], rx = lx - cw + (j == 0 ? 0 : px), rw = l.columns() * l.colChars() * cw + cw, y = top;
+      int fc = (int) lane[2];
+      double lx = lane[0], rx = lx - cw + (j == 0 ? 0 : px), rw = (l.columns() - fc) * l.colChars() * cw + cw, y = top;
       if (j == 0) { rx = 0; rw += lx - cw; }
       if (j > 0) rect(lx - cw, top, px, gridTop - top, t.line);
       if (li == cur && s.lanes.size() > 1) rect(rx, y, rw, gridTop - y, t.headerSel);
@@ -568,24 +612,43 @@ final class Painter {
       rect(rx, y, bw, barH, bc);
       if (Math.abs(Theme.lum(bc) - Theme.lum(t.header)) < 24) frame(rx, y, bw, barH, Theme.mix(t.header, t.text, 0.35)); // a near-black track colour
       y += barH;
-      use(ui);
-      double maxW = l.columns() * l.colChars() * cw - cw;
-      String nm = fit(l.name, maxW);
-      text(lx, y, nameH, nm, li == cur ? t.text : t.toggleText);
-      double nx = lx + tw(nm) + 5 * u;
-      String cn = l.clip == null ? "no clip" : Glue.clipName(l.clip) + (l.prClip == null ? " (audio)" : "");
-      if (nx + 8 * u + tw("xx") < lx + maxW && !cn.isEmpty()) {
-        rect(nx, y + nameH / 2 - u, 2 * u, 2 * u, t.label);
-        text(nx + 7 * u, y, nameH, fit(cn, lx + maxW - nx - 7 * u), t.textDim);
-      }
+      double end = lx + (l.columns() - fc) * l.colChars() * cw - cw, hx = lx; // the name row, filled from the left so the start is on screen
       final int laneIndex = li;
+      // note columns scrolled off this track: a count on each side, a click moves the cursor there; the left one sits
+      // in the row-number gutter for the first lane on screen, else at the start of the name row (not over M/S)
+      String keys = s.lanes.size() > 1 ? "  (Left / Right)" : "  (Left / Right / horizontal scroll)";
+      Runnable toLeft = () -> { s.lane = laneIndex; s.col = fc - 1; s.anchorRow = -1; clampCursor(s); };
+      String leftTip = fc + " more note column" + (fc > 1 ? "s" : "") + " of " + l.name + " to the left" + keys;
+      use(small);
+      if (fc > 0 && j > 0) {
+        String lab = "< " + fc;
+        edgeMark(hx, y, tw(lab) + 8 * u, nameH, lab, li == cur && s.lanes.size() > 1 ? t.headerSel : t.header, toLeft, leftTip);
+        hx += tw(lab) + 10 * u;
+      }
+      if (s.lanes.size() > 1 && l.track != null) { // all tracks: solo this track for Shift+Enter and Free play
+        double sh = Math.round(12 * u), pad = 3 * u, sw = tw("S") + 2 * pad;
+        seg(hx, y + Math.round((nameH - sh) / 2), sh, pad, new String[] {"S"}, new int[] {s.soloTracks.contains(l.track) ? t.solo : t.toggle},
+            new Runnable[] {() -> s.toggleSoloTrack(laneIndex)}, new String[] {"Solo " + l.name + ": Shift+Enter and Free play sound only the soloed tracks"}, y, nameH);
+        hx += sw + 5 * u;
+      }
+      use(ui);
+      String nm = fit(l.name, Math.max(cw, end - hx));
+      text(hx, y, nameH, nm, li == cur ? t.text : t.toggleText);
+      double nx = hx + tw(nm) + 5 * u;
+      String cn = l.clip == null ? "no clip" : Glue.clipName(l.clip) + (l.prClip == null ? " (audio)" : "");
+      if (nx + 8 * u + tw("xx") < end && !cn.isEmpty()) {
+        rect(nx, y + nameH / 2 - u, 2 * u, 2 * u, t.label);
+        text(nx + 7 * u, y, nameH, fit(cn, end - nx - 7 * u), t.textDim);
+      }
       hots.add(new Hot(rx, top, rw, barH + nameH, () -> { s.lane = laneIndex; s.anchorRow = -1; clampCursor(s); if (l.track != null) Glue.selectTrack(l.track); }, null,
           l.track == null ? null : l.name + (l.clip == null ? ": no clip at this position" : " / " + cn) + "  (click selects the track)", false));
       y += nameH;
       use(small);
       List<Lane.Field> fs = l.fields();
-      for (int c = 0; c < l.columns(); c++) {
-        double cx = lx + c * l.colChars() * cw;
+      int shown = 0;
+      for (int c = fc; c < l.columns(); c++) {
+        double cx = lx + (c - fc) * l.colChars() * cw;
+        if (cx + (l.colChars() - 1) * cw <= w) shown++;
         final int col = c;
         boolean m = l.view.muted.contains(c), so = l.view.solo.contains(c);
         double sh = Math.round(12 * u), sy = y + Math.round((labH - sh) / 2 - u), pad = (3 * cw - px - tw("M") - tw("S")) / 4;
@@ -597,27 +660,33 @@ final class Painter {
           text(cx + l.fieldChar(fi) * cw + (fs.get(fi).digits() * cw - tw(lab)) / 2, sy, sh, lab, t.label);
         }
       }
+      if (fc > 0 && j == 0) {
+        String lab = "< " + fc;
+        edgeMark(0, y, Math.min(Math.max(tw(lab) + 8 * u, rowNumW()), lx - cw), labH, lab, t.header, toLeft, leftTip);
+      }
+      int right = l.columns() - fc - shown, firstHidden = fc + shown;
+      if (right > 0) { // over the label row's right end: the column there is cut off anyway
+        String lab = right + " >";
+        double mw = tw(lab) + 8 * u, mx = Math.min(rx + rw, w) - mw;
+        edgeMark(mx, y, mw, labH, lab, li == cur && s.lanes.size() > 1 ? t.headerSel : t.header, () -> { s.lane = laneIndex; s.col = firstHidden; s.anchorRow = -1; clampCursor(s); },
+            right + " more note column" + (right > 1 ? "s" : "") + " of " + l.name + " to the right" + keys);
+      }
     }
     // tracks off screen: a count on each side, a click steps to the next one
     use(small);
     double my = top + barH;
     if (hiddenLeft > 0) {
       String lab = "< " + hiddenLeft;
-      double mw = Math.max(tw(lab) + 8 * u, rowNumW());
-      rect(0, my, mw, nameH, t.header);
-      text(4 * u, my, nameH, lab, t.accent);
       int prev = hiddenLeft - 1;
-      hots.add(0, new Hot(0, my, mw, nameH, () -> { s.lane = prev; s.anchorRow = -1; clampCursor(s); }, null,
-          hiddenLeft + " more track" + (hiddenLeft > 1 ? "s" : "") + " to the left  (Tab / horizontal scroll)", false));
+      edgeMark(0, my, Math.max(tw(lab) + 8 * u, rowNumW()), nameH, lab, t.header, () -> { s.lane = prev; s.anchorRow = -1; clampCursor(s); },
+          hiddenLeft + " more track" + (hiddenLeft > 1 ? "s" : "") + " to the left  (Tab / horizontal scroll)");
     }
     if (hiddenRight > 0) {
       String lab = hiddenRight + " >";
       double mw = tw(lab) + 8 * u;
       int next = s.lanes.size() - hiddenRight;
-      rect(w - mw, my, mw, nameH, t.header);
-      text(w - mw + 4 * u, my, nameH, lab, t.accent);
-      hots.add(0, new Hot(w - mw, my, mw, nameH, () -> { s.lane = next; s.anchorRow = -1; clampCursor(s); }, null,
-          hiddenRight + " more track" + (hiddenRight > 1 ? "s" : "") + " to the right  (Tab / horizontal scroll)", false));
+      edgeMark(w - mw, my, mw, nameH, lab, t.header, () -> { s.lane = next; s.anchorRow = -1; clampCursor(s); },
+          hiddenRight + " more track" + (hiddenRight > 1 ? "s" : "") + " to the right  (Tab / horizontal scroll)");
     }
     rect(0, gridTop - px, w, px, t.line);
     if (s.edit) { // writing into the clip: a record-red frame, so it does not depend on telling red from orange
@@ -629,16 +698,27 @@ final class Painter {
     }
   }
 
+  /** A count of things off screen in the header's colours; it takes clicks before what it covers. Current font. */
+  private void edgeMark(double x, double y, double mw, double h, String lab, int bg, Runnable click, String tip) {
+    rect(x, y, mw, h, bg);
+    text(x + 4 * u, y, h, lab, t.accent);
+    hots.add(0, new Hot(x, y, mw, h, click, null, tip, false));
+  }
+
   // ---------------- toolbar ----------------
 
-  private static final String[] FIELD_TIPS = {
-      "Velocity, how hard the note is hit: 00 to 7F in hex (7F = loudest, 40 = half). Always shown",
-      "Delay: the note starts late inside its row, 00 to FF (80 = half a row). Click to show or hide",
-      "Pan: 00 left, 80 centre, FF right. Click to show or hide",
-      "Timbre (per-note brightness): 80 = neutral. Click to show or hide",
-      "Pressure (per-note aftertouch): 00 to FF. Click to show or hide",
-      "Chance that the note plays: FF = always, 80 = half the time. Click to show or hide",
-      "Command column: a letter and two digits, e.g. C06 cuts the note after 6 of 12 ticks. Click to show or hide"};
+  private static String fieldTip(Lane.Field f) {
+    return switch (f) {
+      case VEL -> "Velocity, how hard the note is hit: 00 to 7F in hex (7F = loudest, 40 = half). Always shown";
+      case DLY -> "Delay: the note starts late inside its row, 00 to FF (80 = half a row). Click to show or hide";
+      case PAN -> "Pan: 00 left, 80 centre, FF right. Click to show or hide";
+      case TMB -> "Timbre (per-note brightness): 80 = neutral. Click to show or hide";
+      case PRS -> "Pressure (per-note aftertouch): 00 to FF. Click to show or hide";
+      case CHC -> "Chance that the note plays: FF = always, 80 = half the time. Click to show or hide";
+      case CH -> "MIDI channel of the note: 00 to 0F (00 = channel 1). Click to show or hide";
+      case FX -> "Command column: a letter and two digits, e.g. C06 cuts the note after 6 of 12 ticks. Click to show or hide";
+    };
+  }
 
   private void toolbar(State s, double w) {
     rect(0, 0, w, tbH, t.toolbar);
@@ -649,17 +729,22 @@ final class Painter {
     double gap = 6 * u, div = 14 * u + px;
     double bpmNow = p.freeBpm() > 0 ? p.freeBpm() : Glue.tempo();
     String bpm = String.valueOf(Math.round(bpmNow));
+    double barBeats = (double) Math.max(1, s.barRows()) / s.lpb, len = cur.prClip == null ? 0 : Glue.length(cur.clip);
+    int bars = Math.max(1, (int) Math.ceil(len / barBeats - 1e-9));
+    int[] chainAt = s.chainPos();
+    String chainText = (chainAt[0] + 1) + "/" + chainAt[1];
 
     // what goes on the right, pinned to the edge: "..." and "?" always (everything else is in that menu too)
     String zoom = Options.fmt(Options.zoom);
     Lane.Field[] fields = Lane.Field.values();
-    String[] labels = new String[fields.length];
-    for (int i = 0; i < fields.length; i++) labels[i] = fields[i].label;
+    String[] labels = new String[fields.length], fieldTips = new String[fields.length];
+    for (int i = 0; i < fields.length; i++) { labels[i] = fields[i].label; fieldTips[i] = fieldTip(fields[i]); }
     double colPad = 6 * u, mw = toggleW("...", false);
     double pinW = mw + gap + toggleW("?", false) + 8 * u, aaW = numW("Aa", zoom) + div, colsW = segW(labels, colPad) + div;
     double leftW = 8 * u + toggleW("EDIT", true) + div + numW("Oct", "0") + gap + numW("Step", "0") + gap + numW("LPB", String.valueOf(s.lpb)) + div
         + toggleW("Follow", false) + gap + segW(new String[] {"Sync", "Free"}, 8 * u)
-        + (s.free ? 3 * gap + toggleW("Play", false) + toggleW("Rec", true) + numW("BPM", bpm) : 0) + 14 * u;
+        + (s.free ? 3 * gap + toggleW("Play", false) + toggleW("Rec", true) + numW("BPM", bpm) : 0) + 14 * u
+        + (len > 0 ? div + numW("Bars", String.valueOf(bars)) : 0) + (chainAt[1] > 1 ? 2 * gap + numW("Clip", chainText) + toggleW("Chain", false) : 0);
     boolean showAa = leftW + aaW + pinW <= w, showCols = showAa && leftW + colsW + aaW + pinW <= w;
     double rx = w - pinW - (showAa ? aaW : 0) - (showCols ? colsW : 0);
 
@@ -680,6 +765,15 @@ final class Painter {
       x = toggle(x + gap, "Play", p.isPlayingFree(), t.free, false, p::toggleFreePlay, "Play / stop this pattern in Free mode  (F7)");
       x = toggle(x + gap, "Rec", s.recording, t.record, true, () -> s.recording = !s.recording, "Record: notes typed while Free plays land on the playing row  (Shift+F7)");
       x = num(x + gap, "BPM", bpm, d -> p.setFreeBpm(Math.round(bpmNow) + d), "Tempo of Free play, starts at Bitwig's tempo");
+    }
+
+    // clip length and the chain of touching clips (counted in leftW: Aa and the column group give way first)
+    if (len > 0) {
+      x = num(divider(x), "Bars", String.valueOf(bars), d -> s.resizeClip(Math.max(1, bars + d)), "Length of this clip in bars");
+    }
+    if (chainAt[1] > 1) {
+      x = num(x + gap, "Clip", chainText, s::chain, "This clip in the run of touching clips on its track  (PgUp / PgDn at the pattern's ends)");
+      x = toggle(x + gap, "Chain", s.chainPlay, t.free, false, () -> Keys.toggleChain(s), "Chain play: Free play goes on with the next touching clip and wraps to the first");
     }
 
     // the clips of this track as a strip (the pattern chain), when there is room
@@ -712,7 +806,7 @@ final class Painter {
         fills[i] = cur.view.shown.contains(f) ? t.accent : t.toggle;
         clicks[i] = f == Lane.Field.VEL ? null : () -> toggleField(s, cur, f);
       }
-      x = divider(seg(x, ctlY, ctlH, colPad, labels, fills, clicks, FIELD_TIPS, 0, tbH));
+      x = divider(seg(x, ctlY, ctlH, colPad, labels, fills, clicks, fieldTips, 0, tbH));
     }
     if (showAa) x = divider(num(x, "Aa", zoom, d -> { Options.setZoom(Options.zoom + d * Options.ZOOM_STEP); s.status = ""; }, "Size of the tracker  (Cmd+= / Cmd+- / Cmd+0)"));
     // the three dots are drawn: the UI font has no ellipsis glyph worth trusting

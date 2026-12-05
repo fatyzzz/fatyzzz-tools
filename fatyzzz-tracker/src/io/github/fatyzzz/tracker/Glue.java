@@ -185,14 +185,14 @@ final class Glue {
   interface RowNote { void play(ISb player, int channel, int key, double velocity, double delay, double length); }
 
   /**
-   * Every arranger note starting in [from, to) beats on every track of `clip`'s project (also inside groups) except
-   * `skipTrack`, handed out with its track's preview player. Muted clips and muted notes stay silent, as in Bitwig.
+   * Every arranger note starting in [from, to) beats on every track of `clip`'s project (also inside groups) that
+   * `skip` does not refuse, handed out with its track's preview player. Muted clips and muted notes stay silent, as in Bitwig.
    * Maps the beat into each clip by hand: Bitwig's playback walk (v3r.Gef(.., ckR, RYp, ee)) reported no notes when
    * tried live.
    */
-  static void notesStarting(Object clip, double from, double to, Object skipTrack, RowNote out) {
+  static void notesStarting(Object clip, double from, double to, java.util.function.Predicate<Object> skip, RowNote out) {
     for (bitwig.obf.PiT t : tracks(clip)) {
-      if (t == skipTrack) continue;
+      if (skip.test(t)) continue;
       for (Object ev : (java.util.List<?>) t.CGR().beI()) {
         if (!(ev instanceof gZu g) || !(ev instanceof bitwig.obf.tMw d)) continue;
         double at = from - g.ie();
@@ -204,24 +204,33 @@ final class Glue {
 
   /** Launcher scene index (slot) holding `clip`, -1 if none. */
   static int sceneIndex(Object clip) {
-    for (bitwig.obf.PiT t : tracks(clip))
-      for (int i = 0; i < t.cBV(); i++) {
-        var slot = t.MgQ(i);
-        if (slot != null && slot.Ml2() == clip) return i;
-      }
-    return -1;
+    // Bitwig's own route (Wg.YfP): a launcher clip's parent is its slot, neH() the slot's index in the "slots" list.
+    // Not PiT.cBV()/MgQ(i): cBV() is one clip's slot index (Wg.EVg), never a count; MgQ(i) reads the preview_slots list.
+    try { return clip instanceof TKq k && k.K_() instanceof bitwig.obf.bYY s ? s.neH() : -1; } catch (Throwable e) { return -1; }
   }
 
   /** Every note starting `at` beats (width `width`) after launch in the clips of launcher scene `scene`, like notesStarting. */
-  static void launcherNotesStarting(Object clip, int scene, double at, double width, Object skipTrack, RowNote out) {
+  static void launcherNotesStarting(Object clip, int scene, double at, double width, java.util.function.Predicate<Object> skip, RowNote out) {
     for (bitwig.obf.PiT t : tracks(clip)) {
-      if (t == skipTrack || scene >= t.cBV()) continue;
-      var slot = t.MgQ(scene);
-      TKq c = slot == null ? null : slot.Ml2();
-      if (c == null) continue;
+      if (skip.test(t) || !(sceneClip(t, scene) instanceof TKq c)) continue;
       if (!c.Xit() && at >= length(c) - playStart(c) - 1e-9) continue; // a one-shot clip that has ended
       clipNotes(t, c, at, width, out);
     }
+  }
+
+  /** The clip in launcher slot `scene` of a track, or null (empty slot, no such scene, unreadable). */
+  static Object sceneClip(Object track, int scene) {
+    try {
+      if (!(track instanceof bitwig.obf.PiT t) || scene < 0) return null;
+      var slot = t.sCA(scene); // the "slots" list; past the last scene it throws, which means no clip
+      return slot == null ? null : slot.Ml2();
+    } catch (IndexOutOfBoundsException e) { return null;
+    } catch (Throwable e) { log("scene clip: " + e); return null; }
+  }
+
+  /** A track's preview player, or null. */
+  static ISb trackPlayer(Object track) {
+    try { return track instanceof bitwig.obf.PiT t ? t.mEL().ckt() : null; } catch (Throwable e) { log("track player: " + e); return null; }
   }
 
   private static void clipNotes(bitwig.obf.PiT t, Object clip, double at, double width, RowNote out) {

@@ -100,24 +100,30 @@ public final class BlockEdits {
     return out;
   }
 
-  /** Whole cells of rows r0..r1 x columns c0..c1 (sub-columns ignored). Of a cell with sub-row notes only the first
-   *  note is copied. */
-  // shortcut: a copied retrigger/arpeggio cell pastes as one short note, give Block a note list per cell when that matters
+  /** Whole cells of rows r0..r1 x columns c0..c1 (sub-columns ignored), with every note of a cell that holds sub-row
+   *  notes. */
   public static Block copy(Pattern p, Selection s) {
     s = s.clip(p);
     List<Cell> cells = new ArrayList<>();
     List<Double> dur = new ArrayList<>();
     List<Integer> chan = new ArrayList<>();
     List<TNoteX> xs = new ArrayList<>();
+    List<List<Block.Sub>> subs = new ArrayList<>();
+    double rb = p.rowBeats();
     for (int r = s.r0(); r <= s.r1(); r++)
       for (int c = s.c0(); c <= s.c1(); c++) {
         TNote n = p.note(r, c);
         cells.add(p.cell(r, c));
-        dur.add(n == null ? 0.0 : n.duration() / p.rowBeats());
+        dur.add(n == null ? 0.0 : n.duration() / rb);
         chan.add(n == null ? 0 : n.channel());
         xs.add(n == null ? TNoteX.DEFAULT : p.extra(n.id()));
+        List<Block.Sub> more = new ArrayList<>();
+        List<TNote> cell = p.notesAt(r, c);
+        for (TNote m : cell.subList(Math.min(1, cell.size()), cell.size()))
+          more.add(new Block.Sub(m.channel(), m.key(), (m.start() - p.rowStart(r)) / rb, m.duration() / rb, m.velocity(), p.extra(m.id())));
+        subs.add(List.copyOf(more));
       }
-    return new Block(s.rows(), s.cols(), List.copyOf(cells), List.copyOf(dur), List.copyOf(chan), List.copyOf(xs));
+    return new Block(s.rows(), s.cols(), List.copyOf(cells), List.copyOf(dur), List.copyOf(chan), List.copyOf(xs), List.copyOf(subs));
   }
 
   public static Cut cut(Pattern p, Selection s) {
@@ -151,15 +157,22 @@ public final class BlockEdits {
         if (s != null) s = Edits.after(p, out).get(s.id());
         if (s != null && s.end() > p.rowStart(row + r) + 1e-9) out.add(new SetEnd(s.id(), p.rowStart(row + r)));
         if (cell.key() < 0) continue;
-        double start = p.rowStart(row + r) + Math.max(0, cell.delay()) / 256.0 * p.rowBeats();
-        double end = Math.min(p.nextNoteStart(mix ? row + r : row + rows - 1, col + c), start + b.durationsInRows().get(i) * p.rowBeats());
-        end = Edits.fit(p, b.channels().get(i), cell.key(), start, end, new HashSet<>(), out);
-        if (end <= start + Pattern.EPS * p.rowBeats()) continue; // no room: the next note or the clip end comes before this one's delay
+        double rb = p.rowBeats(), at = p.rowStart(row + r), limit = p.nextNoteStart(mix ? row + r : row + rows - 1, col + c);
         double vel = (cell.velocity() < 0 ? 100 : cell.velocity()) / 127.0;
-        out.add(add(b.channels().get(i), cell.key(), start, end - start, vel, b.extras().get(i)));
-        cols.add(col + c);
+        put(p, b.channels().get(i), cell.key(), at + Math.max(0, cell.delay()) / 256.0 * rb, b.durationsInRows().get(i) * rb, limit, vel, b.extras().get(i), col + c, out, cols);
+        for (Block.Sub m : b.subs().get(i)) put(p, m.channel(), m.key(), at + m.startInRows() * rb, m.durationInRows() * rb, limit, m.velocity(), m.x(), col + c, out, cols);
       }
     return new Placed(out, cols);
+  }
+
+  /** One pasted note, stopped at limit and by Edits.fit; skipped when no room is left (the next note or the clip end
+   *  comes before its start). */
+  private static void put(Pattern p, int channel, int key, double start, double dur, double limit, double vel, TNoteX x, int col, List<Change> out, List<Integer> cols) {
+    if (limit <= start + Pattern.EPS * p.rowBeats()) return; // before fit, which would already cut same-key notes
+    double end = Edits.fit(p, channel, key, start, Math.min(limit, start + dur), new HashSet<>(), out);
+    if (end <= start + Pattern.EPS * p.rowBeats()) return;
+    out.add(add(channel, key, start, end - start, vel, x));
+    cols.add(col);
   }
 
   /** Add, or AddX when the extras are not the defaults. */

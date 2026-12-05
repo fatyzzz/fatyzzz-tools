@@ -96,8 +96,22 @@ final class Player {
   void hold(String key, int pitch, double vel) {
     String k = String.valueOf(key); // never null: a sound without a holder would not end on key-up
     if (s.choke) stop(x -> !x.pattern() && !k.equals(x.heldBy()));
-    add(s.L().player(), 0, pitch, vel, 0, 0, false, k);
+    add(player(s.L()), 0, pitch, vel, 0, 0, false, k);
   }
+
+  /** A lane without a clip sounds on its own track, else on Bitwig's selected track (T031), else as Lane.player() says. */
+  private static ISb player(Lane l) {
+    if (l.clip == null) {
+      ISb p = Glue.trackPlayer(l.track != null ? l.track : Clips.selectedTrack(null));
+      if (p != null) return p;
+    }
+    return l.player();
+  }
+
+  private static Object track(Lane l) { return l.track != null ? l.track : Glue.trackOf(l.clip); }
+
+  /** W7: with no soloed track every track sounds. */
+  private boolean heard(Object track) { return s.soloTracks.isEmpty() || s.soloTracks.contains(track); }
 
   /** Key up: ends what that key holds; any other key (arrows, Shift) holds nothing. */
   void release(String key) { stop(x -> x.heldBy() != null && x.heldBy().equals(key)); }
@@ -185,8 +199,9 @@ final class Player {
     Lane l = s.L();
     double from = s.rowTimeline(s.row), width = l.pat.rowBeats(), beatNs = beatNanos();
     long now = System.nanoTime();
+    Object own = track(l);
     // the cursor's lane plays from the pattern, so its muted columns and the length mode count on all tracks too
-    int n = playRow(l, s.row, mode == Step.COLUMN ? s.col : -1, now, beatNs, false, Long.MAX_VALUE);
+    int n = mode == Step.ALL_TRACKS && !heard(own) ? 0 : playRow(l, s.row, mode == Step.COLUMN ? s.col : -1, now, beatNs, false, Long.MAX_VALUE);
     if (mode == Step.ALL_TRACKS) {
       boolean asWritten = s.length == Audition.Length.NOTE || s.length == Audition.Length.UNTIL_NEXT;
       int[] others = {0};
@@ -195,9 +210,9 @@ final class Player {
         if (add(p, ch, key, vel, on, on + Math.max(1, (long) ((asWritten ? len : width) * beatNs)), false, null)) others[0]++;
       };
       int scene = Double.isNaN(from) && l.clip != null ? Glue.sceneIndex(l.clip) : -1;
-      Object own = l.track != null ? l.track : Glue.trackOf(l.clip); // already played above: not a second time
-      if (!Double.isNaN(from)) Glue.notesStarting(l.clip, from, from + width, own, out);
-      else if (scene >= 0) Glue.launcherNotesStarting(l.clip, scene, l.pat.rowStart(s.row) - Glue.playStart(l.clip), width, own, out);
+      Predicate<Object> skip = t -> t == own || !heard(t); // own: already played above, not a second time
+      if (!Double.isNaN(from)) Glue.notesStarting(l.clip, from, from + width, skip, out);
+      else if (scene >= 0) Glue.launcherNotesStarting(l.clip, scene, l.pat.rowStart(s.row) + l.offset - Glue.playStart(l.clip), width, skip, out);
       else s.status = "all tracks needs an arranger or launcher clip";
       Glue.debug("all tracks row " + s.row + (scene >= 0 ? " in scene " + scene : " at arranger beat " + from) + ": " + n + " notes here, " + others[0] + " on other tracks");
     } else {
@@ -247,18 +262,19 @@ final class Player {
   void followPlayhead() {
     OnD t = Glue.transport(s.clip);
     Lane l = s.L();
-    if (t == null || !l.arranger || l.clip == null || !t.QDQ()) {
+    double b = syncBeat(l, t);
+    // the playhead ran out of the arranger clip we were following: on into the track's next clip (pattern chain)
+    if (Double.isNaN(b) && l.arranger && l.clip != null && s.follow && s.playRow >= 0 && t != null && t.QDQ()
+        && t.bcT().getDoubleValue() >= Glue.timelineEnd(l.clip) - 1e-9 && nextClip()) {
+      l = s.L();
+      b = syncBeat(l, t);
+      s.playRow = -1;
+    }
+    if (Double.isNaN(b)) { // not playing, or playing elsewhere; also a launcher clip whose position is unknown
       if (s.playRow != -1 && !freePlaying) { s.playRow = -1; s.repaint(); }
       return;
     }
-    double at = t.bcT().getDoubleValue(), b = Glue.toContent(l.clip, at);
-    // the playhead ran out of the clip we were following: on into the track's next clip (pattern chain)
-    if (Double.isNaN(b) && s.follow && s.playRow >= 0 && at >= Glue.timelineEnd(l.clip) - 1e-9 && nextClip()) {
-      l = s.L();
-      b = Glue.toContent(l.clip, at);
-      s.playRow = -1;
-    }
-    int r = Double.isNaN(b) ? -1 : (int) Math.floor(b / l.pat.rowBeats() + 1e-9);
+    int r = (int) Math.floor(b / l.pat.rowBeats() + 1e-9);
     int pr = r >= 0 && r < l.pat.rows() ? r : -1;
     if (pr != s.playRow) {
       s.playRow = pr;
@@ -266,6 +282,15 @@ final class Player {
       Glue.debug("follow: playhead row " + pr);
       s.repaint();
     }
+  }
+
+  /** Pattern beat (row 0 = 0) Bitwig plays now in lane l's clip; NaN when stopped, outside the clip or unknown. */
+  private static double syncBeat(Lane l, OnD t) {
+    try {
+      if (t == null || l.clip == null || !t.QDQ()) return Double.NaN;
+      double b = (l.arranger ? Glue.toContent(l.clip, t.bcT().getDoubleValue()) : Clips.launcherBeat(l.clip)) - l.offset;
+      return b >= -1e-9 ? Math.max(0, b) : Double.NaN;
+    } catch (Throwable e) { Glue.log("play position: " + e); return Double.NaN; }
   }
 
   // ---------------- free play / play to end ----------------
@@ -302,19 +327,22 @@ final class Player {
 
   /** The clock row that is due. Tempo and rows per beat are read again on every row, so changing them needs no restart. */
   private void row(long now) {
-    double rb = s.L().pat.rowBeats(), len = s.rows() * rb, beatNs = beatNanos();
-    if (beat >= len - 1e-9) { // end of the pass
+    double rb = s.L().pat.rowBeats(), beatNs = beatNanos(), end = passEnd(rb);
+    if (beat >= end - 1e-9) { // end of the pass
       reportLateness();
-      if (toEnd) { endRun(); Glue.debug("play to end: done"); return; }
-      beat = 0;
+      if (loopRow() >= 0) beat = loopRow() * rb;
+      else if (s.chainPlay && !(toEnd && lastInChain()) && s.chainNext()) { beat = 0; rb = s.L().pat.rowBeats(); } // W1
+      else if (toEnd) { endRun(); Glue.debug("play to end: done"); return; }
+      else beat = 0;
+      end = passEnd(rb);
     }
     int r = (int) Math.floor(beat / rb + 1e-9);
     long late = now - due;
     // after a stall (plugin window, GC) the missed rows keep their place in time but stay silent: no burst
     if (late > rb * beatNs) dropped++;
     else {
-      long passEnd = due + (long) ((len - beat) * beatNs); // notes end with the pass, so the loop needs no "all off"
-      for (Lane l : s.lanes) if (r < l.pat.rows()) playRow(l, r, -1, due, beatNs, true, passEnd);
+      long passEnd = due + (long) ((end - beat) * beatNs); // notes end with the pass, so the loop needs no "all off"
+      for (Lane l : s.lanes) if (r < l.pat.rows() && heard(track(l))) playRow(l, r, -1, due, beatNs, true, passEnd);
       lateSum += late;
       lateMax = Math.max(lateMax, late);
       lateRows++;
@@ -326,10 +354,38 @@ final class Player {
     s.repaint();
   }
 
-  /** Free-mode recording (Shift+F7): the row playing now; -1 when not recording. A late key stays on its row, which
-   *  has already played, so the clock does not sound the new note a second time. */
+  /** First row of the Free loop (T154; loopTo is its last row), -1 without one. Play to end ignores it. */
+  private int loopRow() {
+    return !toEnd && s.loopFrom >= 0 && s.loopTo >= s.loopFrom && s.loopFrom < s.rows() ? s.loopFrom : -1;
+  }
+
+  /** Beat where the clock's pass ends: the loop's end once the clock is in or before the loop, else the pattern's end. */
+  private double passEnd(double rb) {
+    double len = s.rows() * rb, loopEnd = Math.min(s.loopTo + 1, s.rows()) * rb;
+    return loopRow() >= 0 && beat < loopEnd + 1e-9 ? loopEnd : len;
+  }
+
+  /** The bound clip is the last of its chain run (chainPos index counted from 0): play to end stops there. */
+  private boolean lastInChain() {
+    int[] p = s.chainPos();
+    return p[0] + 1 >= p[1];
+  }
+
+  /** Recording (Shift+F7): the row playing now, in Free play or while Bitwig plays the cursor lane's clip; -1 otherwise.
+   *  A late key stays on its row, which has already played, so the clock does not sound the new note a second time. */
   int recordRow() {
-    return s.recording && freePlaying && !toEnd && clockRow < s.rows() ? clockRow : -1;
+    if (s.recording && freePlaying) return !toEnd && clockRow < s.rows() ? clockRow : -1;
+    double b = recBeat();
+    int r = Double.isNaN(b) ? -1 : (int) Math.floor(b / s.L().pat.rowBeats() + 1e-9);
+    return r < s.rows() ? r : -1;
+  }
+
+  /** Recording: the pattern beat playing now (Free clock, or Bitwig playing the cursor lane's clip); NaN otherwise. */
+  double recBeat() {
+    if (!s.recording) return Double.NaN;
+    // beat/due belong to the next clock row, so step back by the time still left until it
+    if (freePlaying) return toEnd ? Double.NaN : Math.max(0, beat - (due - System.nanoTime()) / beatNanos());
+    return syncBeat(s.L(), Glue.transport(s.clip));
   }
 
   private void reportLateness() {

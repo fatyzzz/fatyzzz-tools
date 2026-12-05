@@ -248,6 +248,41 @@ public final class Edits {
     return new Placed(ch, ch.stream().anyMatch(c -> c instanceof Add) ? List.of(col) : List.of());
   }
 
+  /** Recording key-up: the note starting in the cell ends at endBeat, rounded to a row line when quantize, and lasts at
+   *  least one row. An end over half a row before its start means the clock looped while the key was held: it plays to
+   *  the clip end (less is clock jitter on a quick tap). The end stops at the clip end, the next note in the column (or
+   *  of the cell) and the next note of its key in any column. */
+  // shortcut: a hold longer than a whole pass, or a loop back to the note's own row, reads as a short end; pass a wrapped flag from the clock if that matters
+  public static List<Change> recordEnd(Pattern p, int row, int col, double endBeat, boolean quantize) {
+    List<TNote> cell = bad(p, row, col) || Double.isNaN(endBeat) ? List.of() : p.notesAt(row, col);
+    if (cell.isEmpty()) return List.of();
+    TNote n = cell.get(0);
+    double rb = p.rowBeats(), end = endBeat < n.start() - rb / 2 ? p.end() : quantize ? Math.round(endBeat / rb) * rb : endBeat;
+    end = Math.max(end, quantize ? p.rowStart(row + 1) : n.start() + rb);
+    end = Math.min(end, cell.size() > 1 ? cell.get(1).start() : p.nextNoteStart(row, col));
+    List<Change> out = new ArrayList<>();
+    end = stop(p, n.channel(), n.key(), n.start(), end, Set.of(n.id()), out);
+    if (Math.abs(end - n.end()) > 1e-9) out.add(new SetEnd(n.id(), end));
+    return out;
+  }
+
+  /** Every note of the cell moves to channel (clamped to 0..15) as a remove plus a re-add that keeps key, start,
+   *  velocity and extras. As for enterNote, a note of that key and channel sounding at its start is cut (removed when
+   *  it starts there too) and the end stops at the next one. The re-added notes get new ids. */
+  // shortcut: the re-add keeps only TNote and TNoteX fields (release velocity, gain, expression curves are lost), use a channel setter if one is found
+  public static List<Change> setChannel(Pattern p, int row, int col, int channel) {
+    int ch = Pattern.clamp(channel, 0, 15);
+    List<TNote> cell = new ArrayList<>(bad(p, row, col) ? List.of() : p.notesAt(row, col));
+    cell.removeIf(n -> n.channel() == ch);
+    List<Change> out = new Work(p);
+    for (TNote n : cell) out.add(new Remove(n.id()));
+    for (TNote n : cell) {
+      double end = fit(p, ch, n.key(), n.start(), n.end(), new HashSet<>(), out);
+      out.add(BlockEdits.add(ch, n.key(), n.start(), end == n.end() ? n.duration() : end - n.start(), n.velocity(), p.extra(n.id()))); // exact length when uncut
+    }
+    return out;
+  }
+
   public static List<Change> setPan(Pattern p, int row, int col, int hex) {
     return each(p, row, col, n -> new SetPan(n.id(), TNoteX.bipolarFromHex(hex)));
   }
