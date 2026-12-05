@@ -227,10 +227,11 @@ public final class TrimSelfTest {
         realFile();
     }
 
-    /** The file from the live bug (ID3v2 with a cover, no info tag, "LAME" deep in the data), when present. */
+    /** The file from the live bug (ID3v2 with a cover, no info tag, "LAME" deep in the data), when TRIM_REAL_FILE names it. */
     static void realFile() throws Exception {
-        File f = new File(System.getProperty("user.home"), "Downloads/Telegram Desktop/2-Gesaffelstein-Opr-XMB5T2.mp3");
-        if (!f.isFile()) { System.out.println("skip real file: absent"); return; }
+        String path = System.getenv("TRIM_REAL_FILE");
+        File f = path == null ? null : new File(path);
+        if (f == null || !f.isFile()) { System.out.println("skip real file: absent"); return; }
         Trim.Gap g = Trim.codecGap(f);
         check("real file gap", g.samples() == 1105 && g.sampleRate() == 44100 && g.kind().equals("mp3-no-info-tag"), g);
         if (!new File(io.github.fatyzzz.transients.core.AudioDecoder.ffmpeg).canExecute()) { System.out.println("skip real file start: no ffmpeg"); return; }
