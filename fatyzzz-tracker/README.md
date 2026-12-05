@@ -57,7 +57,7 @@ Numbers in the panel are **hexadecimal**: 0-9, then A-F for 10-15. Row `10` is t
 | Tmb | Timbre (per-note brightness, MPE): `00`-`FF`, `80` neutral. |
 | Prs | Pressure (per-note aftertouch): `00`-`FF`. |
 | Chc | Chance that the note plays: `FF` always, `80` half the time. |
-| Fx | Command column: a letter and two hex digits, see Fx commands. |
+| Fx | Command column, typed as in Renoise (`0A37` or `A37`), see Fx commands. |
 | `..` / `...` | Empty or default value. A `~` marks an expression drawn as a curve in the piano roll. |
 | EDIT | Write mode (Esc). Off: keys only play. |
 | Audition | Hearing a note or row through the track's instrument without starting Bitwig. |
@@ -80,7 +80,7 @@ Every F-key action also has a toolbar control, a menu item or a Cmd key.
 | PageUp / PageDown | one bar up / down; on the first / last row a second press goes to the previous / next arranger clip of the track |
 | Left / Right | the note, then each digit of the shown columns, then the next column and track |
 | Tab / Shift+Tab | next / previous track in the all-tracks view, else next / previous note column |
-| Option+Left / Option+Right | previous / next track; Bitwig selects it too. With no clip bound: the last / first track with a clip |
+| Option+Left / Option+Right | previous / next track that has a note clip, at any group depth; Bitwig selects it too. Opens its clip at the current clip's start (launcher: scene), else its nearest one. Audio-only tracks and groups are passed over; a track with no clip yet is skipped and named in the status line. With no clip bound: the last / first track with a note clip |
 | Shift + any of the above, Shift+click | select a block (down to single value columns); Tab keeps it |
 | Cmd+A | select the whole pattern |
 
@@ -93,11 +93,11 @@ Every F-key action also has a toolbar control, a menu item or a Cmd key.
 | Shift+note key | with a scale set (`...` menu): the scale's chord on that note, in this and the next two columns. Without a scale: the note goes into the next column of the row |
 | ` or Caps Lock; A or 1 in the note column | note off (OFF): ends the note above |
 | 0-9, A-F in Vel / Dly / Pan / Tmb / Prs / Chc | hex value: first digit, then the second, then the cursor steps down |
-| Fx column: letter, then two hex digits | Fx command, run when the last digit is typed (see Fx commands) |
+| Fx column: `0` (optional), letter, two hex digits | Fx command as in Renoise, run when the last digit is typed (see Fx commands) |
 | Backspace (the Mac key labelled "delete"), Fn+Delete | clear what is under the cursor: the note (the note above then lasts to the next note again), or just that value; or the whole selection |
 | Shift+Backspace | remove the row in the cursor column: the notes below in that column move up one row |
 | Cmd+Shift+Backspace | remove the row in every column of the track |
-| Option+Backspace or Insert | insert an empty row in the cursor column: the notes below move down. With Cmd: in every column. Also "Insert row" in the `...` menu |
+| Option+Backspace or Insert | insert an empty row in the cursor column: the notes below move down. With Cmd: in every column. Also "Insert row" in the right-click menu |
 | Esc | EDIT (write mode) on / off. Closes the key list first |
 | Option+0 ... Option+9 | Step |
 | Cmd+C / Cmd+X / Cmd+V | copy / cut / paste (overwrites). Cmd+Shift+V pastes mixed (only into empty cells) |
@@ -140,21 +140,27 @@ Other Cmd keys go to Bitwig as usual (save, Undo...).
 
 ## Fx commands
 
-Type a letter in the Fx column, then two hex digits. The command runs once, when the last digit is typed, on
-the note(s) starting on that row; the cells then show what it changed and the status line says what was done
-(for example "R44: 3 retriggers" when only 3 of the 4 fit in the row). The command text itself is not kept: a Bitwig clip stores notes, not
-commands, and typing it again does not run it twice. Cmd+Z undoes it.
+The Fx column is typed as in Renoise: `0A37` or just `A37` (the leading `0` is optional; the cell shows `0A37`).
+A command needs a note on its row. It runs once, when the last digit is typed, on the note(s) starting on that
+row; the cells then show what it changed and the status line says what was done (for example "0R34: 3 retriggers").
+The command text itself is not kept: a Bitwig clip stores notes, not commands, and typing it again does not run
+it twice. Cmd+Z undoes it.
 
 | Fx | Range | Does |
 |---|---|---|
-| `Dxx` | `00`-`FF` | delay: the note starts xx/256 of a row late (`80` = half a row) |
-| `Vxx` | `00`-`7F` | velocity |
-| `Pxx` | `00`-`FF` | pan: `00` left, `80` centre, `FF` right |
-| `Cxx` | `01`-`FF` | cut: the note ends after xx ticks (12 ticks = one row); never makes a note longer |
-| `Rxy` | x `2`-`F`, y `1`-`B` | retrigger: x notes in total (as many as fit in the row), y ticks apart (`R34`: 3 notes a third of a row apart) |
 | `Axy` | x, y `0`-`F` | arpeggio: the row is split in three, playing the note, the note + x semitones, the note + y semitones |
+| `C0y` | y `1`-`F` | cut: the note ends after y ticks (12 ticks = one row); never makes a note longer. Renoise's `Cxy` with x above 0 (drop to volume x) cannot be written |
+| `Mxx` | `00`-`FF` | note volume: velocity = xx / 2 (`FF` = `7F`, `80` = `40`) |
+| `Pxx` | `00`-`FF` | pan: `00` left, `80` centre, `FF` right |
+| `Qxx` | `00`-`0B` | delay: the note starts xx ticks late (`06` = half a row, Dly `80`) |
+| `Rxy` | y `1`-`B` | retrigger: a note every y ticks inside the row (`R34`: 3 notes a third of a row apart). x, Renoise's volume change, is not applied |
+| `Yxx` | `01`-`FF` | probability: the note's chance, as the Chc column writes it (`80` = 50%). Renoise's `Y00` (mutually exclusive notes) cannot be written |
 
 R and A write real notes into the clip, in the same column as the original.
+
+Renoise's other letters (`U D G I O S B E V T N L W J X` and `Z`, with the global `ZT ZL ZK ZG ZB ZD`) have nothing
+in a Bitwig clip to change: typing one names the command in the status line and writes nothing. Coming from 0.2.0:
+delay was `D`, now `Q` in ticks; velocity was `V`, now `M` on Renoise's 00-FF scale.
 
 ## Mouse and toolbar
 
@@ -166,8 +172,13 @@ R and A write real notes into the clip, in the same column as the original.
 - Every control shows its name and key as a tooltip and in the hint bar at the bottom.
 - Track headers: the track's colour, name and clip name; `M` / `S` mute or solo a note column for the tracker's
   own playback (Enter, Free play), not for Bitwig. A click on a track name selects the track.
-- Right-click anywhere or `...`: Insert row, the column switches, next-note step, all tracks, centred cursor,
-  choke, audition length, scale and root, decimal row numbers, theme, key list.
+- Right-click, three short menus by place (keys are shown beside the items, ticks on what is on):
+  - on a cell: Cut, Copy, Paste, Delete; Transpose (+1, -1, +12, -12 semitones); Insert row, Insert row in all
+    columns, Delete row; Loop selected rows. A click outside the selection moves the cursor there first.
+  - on a track header: Columns of that track, Solo (all-tracks view), New clip, Clone clip.
+  - `...` or anywhere else, settings only: View (all tracks, centred cursor, decimal row numbers, text size,
+    theme), Input (jump to next note, cut ringing notes, audition length), Scale (mode and root), Chain play,
+    Key list.
 - The clips of the track show as a strip when there is room; rows past the clip's end (or loop end) are dimmed:
   notes there do not play.
 

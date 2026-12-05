@@ -170,7 +170,7 @@ public final class Edits {
    *  its duration but stops at the next note in the column (min 1/256 row). */
   public static List<Change> setDelay(Pattern p, int row, int col, int delay0to255) { return setDelay(p, row, col, delay0to255, new Work(p)); }
 
-  /** Appends to out, which may hold earlier changes of the same edit (Fx D on a whole row). */
+  /** Appends to out, which may hold earlier changes of the same edit (Fx Q on a whole row). */
   static List<Change> setDelay(Pattern p, int row, int col, int delay0to255, List<Change> out) {
     List<TNote> cell = p.notesAt(row, col);
     TNote n = cell.isEmpty() ? null : after(p, out).get(cell.get(0).id());

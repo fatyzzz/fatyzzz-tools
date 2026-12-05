@@ -176,7 +176,9 @@ final class State {
     repaint();
   }
 
-  /** Moves to another lane (multi-track view) or binds the neighbour track's clip at the same time. */
+  /** Moves to another lane (multi-track view) or binds the neighbour track's note clip: the one at the bound clip's
+   *  start (launcher: scene), else that track's nearest one. Audio-only tracks are passed over; a track with no clip
+   *  at all cannot be shown without one, so it is skipped and named in the status. */
   void switchTrack(int d) {
     anchorRow = -1;
     if (lanes.size() > 1) {
@@ -190,21 +192,30 @@ final class State {
     if (clip == null) { // nothing in the detail editor: start at the first clip of the first (or last) track that has one
       for (int k = 0; k < ts.size(); k++) {
         Object t = ts.get(d > 0 ? k : ts.size() - 1 - k);
-        List<Object> cs = Glue.arrangerClips(t);
-        if (!cs.isEmpty()) { bind(cs.get(0), true); Glue.selectTrack(t); return; }
+        Object c = Glue.arrangerNoteClipNear(t, 0);
+        if (c != null) { bind(c, true); Glue.selectTrack(t); return; }
       }
-      status = "no clips in the arranger yet";
+      status = "no note clips in the arranger yet";
       return;
     }
-    boolean arr = arranger;
-    int i = ts.indexOf(Glue.trackOf(clip)), scene = arr ? -1 : Glue.sceneIndex(clip);
-    double start = Glue.timelineStart(clip);
+    int i = ts.indexOf(Glue.trackOf(clip)), scene = arranger ? 0 : Math.max(0, Glue.sceneIndex(clip));
+    // an audio clip has no content to find its track by
+    for (int k = 0; i < 0 && k < ts.size(); k++) if (Glue.arrangerClips(ts.get(k)).contains(clip) || Glue.launcherClips(ts.get(k)).contains(clip)) i = k;
+    double start = arranger ? Glue.timelineStart(clip) : 0;
+    List<String> empty = new ArrayList<>();
     for (int k = 1; k < ts.size(); k++) {
       Object t = ts.get(Math.floorMod(i + d * k, ts.size()));
-      Object c = arr ? Glue.arrangerClipAt(t, start) : scene < 0 ? null : Glue.sceneClip(t, scene);
-      if (c != null) { bind(c, arr); Glue.selectTrack(t); return; }
+      // the bound clip's own timeline first; a track with clips only on the other one is still a stop
+      Object a = Glue.arrangerNoteClipNear(t, start), l = Glue.launcherNoteClipNear(t, scene), c = arranger ? (a != null ? a : l) : (l != null ? l : a);
+      if (c != null) {
+        bind(c, c == a);
+        Glue.selectTrack(t);
+        if (!empty.isEmpty()) status = "skipped " + String.join(", ", empty) + ": no clip there yet";
+        return;
+      }
+      if (Glue.arrangerClips(t).isEmpty() && Glue.launcherClips(t).stream().allMatch(java.util.Objects::isNull)) empty.add(Glue.name(t));
     }
-    status = arr ? "no other track has a clip here" : "no other track has a clip in this scene";
+    status = "no other track has a note clip";
   }
 
   /** Shows another clip: in all-tracks view it becomes the bound clip and the lanes follow, else it is bound. */

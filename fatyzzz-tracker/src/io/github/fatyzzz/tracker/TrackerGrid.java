@@ -1,18 +1,23 @@
 package io.github.fatyzzz.tracker;
 
+import bitwig.obf.dLH; // a checkbox menu item
+import bitwig.obf.dMd; // any menu item
+import bitwig.obf.dSM; // a key shortcut
 import bitwig.obf.dMt; // a popup menu
 import bitwig.obf.dtt; // what a mouse press returns (a drag, or none)
 import bitwig.obf.dwF; // a widget
 import bitwig.obf.dty; // a wheel handler
+import bitwig.obf.eqp; // a key
 import bitwig.obf.eqs; // key down
 import bitwig.obf.eqt; // key up
+import bitwig.obf.eqv; // the keys by name
 import bitwig.obf.eqw; // modifier keys
 import bitwig.obf.eqx; // mouse button
 import bml.pianoroll.PianoRoll;
 import io.github.fatyzzz.tracker.core.Audition;
-import io.github.fatyzzz.tracker.core.Edits;
 import io.github.fatyzzz.tracker.core.Keymap;
 import io.github.fatyzzz.tracker.core.Scale;
+import io.github.fatyzzz.tracker.core.Selection;
 import com.bitwig.base.geom.ijY;
 import com.bitwig.base.geom.mLC; // an orientation
 import java.util.Collections;
@@ -85,57 +90,127 @@ final class TrackerGrid extends dwF {
     return new Press(x, y, button);
   }
 
-  /** Right-click (and the toolbar's "..." button): Bitwig's own popup menu with the rarer options. */
+  /** Right-click and the toolbar's "..." button: Bitwig's own popup menu. Which one depends on where the click landed. */
   @Override public boolean ja_() { return true; } // this widget has a context menu
   @Override public boolean jb_() { return false; } // and it holds only our items, not the parents'
 
   @Override
   public void beI(dMt menu, double x, double y, eqw mods) {
     super.beI(menu, x, y, mods);
-    try { fillMenu(menu); Glue.debug("menu built at " + Math.round(x) + "," + Math.round(y)); } catch (Throwable t) { Glue.log("menu: " + t); }
+    try {
+      Painter.Hot h = painter.hotAt(x, y);
+      int[] hit = h != null && h.menu() ? null : painter.cell(s, x, y);
+      int head = painter.headerLane(x, y);
+      if (hit != null) cellMenu(menu, hit);
+      else if (head >= 0 && head < s.lanes.size()) headerMenu(menu, head);
+      else settingsMenu(menu);
+      repaint();
+      Glue.debug("menu built at " + Math.round(x) + "," + Math.round(y) + ": " + (hit != null ? "cell" : head >= 0 ? "header" : "settings"));
+    } catch (Throwable t) { Glue.log("menu: " + t); }
   }
 
-  private void item(dMt m, String label, boolean on, Runnable r) {
-    Runnable run = () -> Glue.guard("menu: " + label, () -> { r.run(); repaint(); });
-    m.beI(on ? label + "   \u2713" : label, run);
+  private Runnable guarded(String label, Runnable r) { return () -> Glue.guard("menu: " + label, () -> { r.run(); repaint(); }); }
+
+  /**
+   * Shows an item's shortcut in the menu's right-hand column, as Bitwig's own items do. `spec` is "cmd+alt+o" with
+   * Bitwig's key names; a key Bitwig does not know is written after the label instead.
+   */
+  private static void key(dMd it, String spec) {
+    if (spec == null) return;
+    String[] p = spec.split("\\+");
+    int mods = 0;
+    for (int i = 0; i < p.length - 1; i++)
+      mods |= switch (p[i]) { case "shift" -> Keys.SHIFT; case "alt" -> Keys.ALT; default -> Painter.MAC ? Keys.CMD : Keys.CTRL; };
+    eqp k = eqv.beI(p[p.length - 1]);
+    if (k != null) it.beI(dSM.beI(false, eqw.Gef(mods), k, false, null));
+    else it.Bqk(spec);
   }
 
-  private void fillMenu(dMt m) {
-    String alt = Painter.MAC ? "Option" : "Alt", cmd = Painter.MAC ? "Cmd" : "Ctrl", bs = Painter.MAC ? "Delete" : "Backspace";
-    m.Gef("Tracker");
-    item(m, "Insert a row in this column  (" + alt + "+" + bs + ")", false, () -> s.apply(Edits.insertRow(s.L().pat, s.row, s.col), "insert row"));
-    item(m, "Insert a row in all columns  (" + cmd + "+" + alt + "+" + bs + ")", false, () -> s.apply(Edits.insertRow(s.L().pat, s.row, -1), "insert row"));
-    item(m, "New clip  (" + cmd + "+" + alt + "+B)", false, s::newClip);
-    item(m, "Clone this clip  (" + cmd + "+" + alt + "+K)", false, s::cloneClip);
-    item(m, "Loop the selected rows in Free play  (" + cmd + "+" + alt + "+O)", s.loopFrom >= 0, s::loopFromSelection);
-    item(m, "Chain play: go on with the next touching clip  (" + cmd + "+" + alt + "+P)", s.chainPlay, () -> Keys.toggleChain(s));
-    Lane cur = s.L();
-    dMt cols = m.sCA("Columns on this track");
+  private void item(dMt m, String label, String key, Runnable r) { key(m.beI(label, guarded(label, r)), key); }
+
+  /** A checkbox item. The menu is built anew for every opening, so the tick is set once here. */
+  private void check(dMt m, String label, String key, boolean on, Runnable r) {
+    dLH it = dLH.beI(label);
+    it.Gef(on);
+    it.beI(guarded(label, r));
+    key(it, key);
+    m.Anf(it);
+  }
+
+  /** Menu 1, on a grid cell: editing only. A click outside the selection first moves the cursor there. */
+  private void cellMenu(dMt m, int[] hit) {
+    Selection sel = s.selection();
+    if (hit[0] != s.lane || sel == null || hit[1] < sel.r0() || hit[1] > sel.r1() || hit[2] < sel.c0() || hit[2] > sel.c1()) {
+      s.lane = hit[0];
+      s.anchorRow = -1;
+      s.row = hit[1];
+      s.col = hit[2];
+      s.sub = hit[3];
+    }
+    item(m, "Cut", "cmd+x", () -> Keys.cut(s));
+    item(m, "Copy", "cmd+c", () -> Keys.copy(s));
+    item(m, "Paste", "cmd+v", () -> Keys.paste(s, false));
+    item(m, "Delete", "backspace", () -> Keys.clear(s));
+    m.fpX(); // a separator before the next item
+    dMt tr = m.sCA("Transpose");
+    item(tr, "+1 semitone", "cmd+up", () -> Keys.transpose(s, 1, false));
+    item(tr, "-1 semitone", "cmd+down", () -> Keys.transpose(s, -1, false));
+    item(tr, "+12 semitones", "cmd+shift+up", () -> Keys.transpose(s, 1, true));
+    item(tr, "-12 semitones", "cmd+shift+down", () -> Keys.transpose(s, -1, true));
+    m.fpX();
+    item(m, "Insert row", "alt+backspace", () -> Keys.insertRow(s, s.col));
+    item(m, "Insert row, all columns", "cmd+alt+backspace", () -> Keys.insertRow(s, -1));
+    item(m, "Delete row", "shift+backspace", () -> Keys.deleteRow(s, s.col));
+    m.fpX();
+    check(m, "Loop selected rows", "cmd+alt+o", s.loopFrom >= 0, s::loopFromSelection);
+  }
+
+  /** Menu 2, on a track header: that lane's columns and clips. */
+  private void headerMenu(dMt m, int lane) {
+    if (lane != s.lane) { s.lane = lane; s.anchorRow = -1; Painter.clampCursor(s); }
+    Lane l = s.L();
+    dMt cols = m.sCA("Columns");
     for (Lane.Field f : Lane.Field.values())
-      if (f != Lane.Field.VEL) item(cols, f.label, cur.view.shown.contains(f), () -> Painter.toggleField(s, cur, f));
-    dMt size = m.sCA("Text size");
-    for (String z : Options.ZOOMS) item(size, z, Options.fmt(Options.zoom).equals(z), () -> Options.setZoom(Double.parseDouble(z)));
-    item(m, "After typing, jump to the next note in the column  (F5)", s.nextNote, () -> s.nextNote = !s.nextNote);
-    item(m, "All tracks side by side  (F11)", s.multi, () -> { s.multi = !s.multi; s.reload(); });
-    item(m, "A new row cuts the notes still sounding  (F9)", s.choke, () -> s.choke = !s.choke);
-    item(m, "Keep the cursor row centred", Options.center, () -> Options.setCenter(!Options.center));
-    item(m, "Row numbers in decimal", Painter.decimalRows, () -> Painter.setDecimalRows(!Painter.decimalRows));
-    dMt len = m.sCA("How long Enter plays a note  (F10)");
+      if (f != Lane.Field.VEL) check(cols, f.label, null, l.view.shown.contains(f), () -> Painter.toggleField(s, l, f));
+    if (s.lanes.size() > 1 && l.track != null) check(m, "Solo", null, s.soloTracks.contains(l.track), () -> s.toggleSoloTrack(lane));
+    m.fpX();
+    item(m, "New clip", "cmd+alt+b", s::newClip);
+    item(m, "Clone clip", "cmd+alt+k", s::cloneClip);
+  }
+
+  /** Menu 3, the "..." button and everywhere else: settings only. */
+  private void settingsMenu(dMt m) {
+    dMt view = m.sCA("View");
+    check(view, "All tracks", "f11", s.multi, () -> { s.multi = !s.multi; s.reload(); });
+    check(view, "Keep cursor row centred", null, Options.center, () -> Options.setCenter(!Options.center));
+    check(view, "Row numbers in decimal", null, Painter.decimalRows, () -> Painter.setDecimalRows(!Painter.decimalRows));
+    view.fpX();
+    dMt size = view.sCA("Text size");
+    for (String z : Options.ZOOMS) check(size, z, null, Options.fmt(Options.zoom).equals(z), () -> Options.setZoom(Double.parseDouble(z)));
+    dMt th = view.sCA("Theme");
+    for (int i = 0; i < Theme.NAMES.length; i++) { final int v = i; check(th, Theme.NAMES[i], null, Options.palette == i, () -> Options.setPalette(v)); }
+
+    dMt in = m.sCA("Input");
+    check(in, "Jump to next note", "f5", s.nextNote, () -> s.nextNote = !s.nextNote);
+    check(in, "Cut ringing notes", "f9", s.choke, () -> s.choke = !s.choke);
+    in.fpX();
+    dMt len = in.sCA("Audition length"); // F10 steps through these
     for (Audition.Length v : Audition.Length.values())
-      if (v != Audition.Length.FIXED_ROWS) item(len, lengthName(v), s.length == v, () -> s.length = v);
-    dMt sc = m.sCA("Scale (Shift+key = chord)");
-    item(sc, "Off", s.scale == null, () -> s.scale = null);
+      if (v != Audition.Length.FIXED_ROWS) check(len, lengthName(v), null, s.length == v, () -> s.length = v);
+
+    dMt sc = m.sCA("Scale"); // Shift+key types the scale's chord
+    check(sc, "Off", null, s.scale == null, () -> s.scale = null);
     for (Scale.Mode md : Scale.Mode.values())
-      item(sc, nice(md.name()), s.scale != null && s.scale.mode() == md, () -> s.scale = new Scale(s.scale == null ? 0 : s.scale.root(), md));
-    dMt root = m.sCA("Scale root");
+      check(sc, nice(md.name()), null, s.scale != null && s.scale.mode() == md, () -> s.scale = new Scale(s.scale == null ? 0 : s.scale.root(), md));
+    sc.fpX();
     for (int i = 0; i < 12; i++) {
       final int r = i;
-      item(root, Keymap.name(60 + i).substring(0, 2).replace("-", ""), s.scale != null && s.scale.root() == i,
+      check(sc, Keymap.name(60 + i).substring(0, 2).replace("-", ""), null, s.scale != null && s.scale.root() == i,
           () -> s.scale = new Scale(r, s.scale == null ? Scale.Mode.MAJOR : s.scale.mode()));
     }
-    dMt th = m.sCA("Theme");
-    for (int i = 0; i < Theme.NAMES.length; i++) { final int v = i; item(th, Theme.NAMES[i], Options.palette == i, () -> Options.setPalette(v)); }
-    item(m, "Key list  (?)", s.help, () -> s.help = !s.help);
+    m.fpX();
+    check(m, "Chain play", "cmd+alt+p", s.chainPlay, () -> Keys.toggleChain(s));
+    check(m, "Key list", "shift+slash", s.help, () -> Keys.toggleHelp(s));
   }
 
   private static String lengthName(Audition.Length v) {
@@ -181,7 +256,7 @@ final class TrackerGrid extends dwF {
       painter.holdTop = false;
       drag = null;
       Painter.Hot h = painter.hotAt(px, py);
-      if (button == eqx.sCA) { gNZ(px, py, mods); kwH(); return; } // right button: the options menu
+      if (button == eqx.sCA) { gNZ(px, py, mods); kwH(); return; } // right button: the menu for this place
       if (h != null) {
         Glue.debug("press " + Math.round(px) + "," + Math.round(py) + " button " + button + "/" + (button == null ? -1 : button.Bqk) + " -> " + (h.menu() ? "menu" : "control: " + h.tip()));
         if (h.menu()) { gNZ(px, py, mods); kwH(); repaint(); return; } // builds the menu through beI(dMt, ...) above and shows it; the press ends here, as Bitwig's own menu buttons do
@@ -363,7 +438,7 @@ final class TrackerGrid extends dwF {
       int mods = e.byf() == null ? 0 : e.byf().ymo();
       k = Keys.remap(Keys.name(e), mods); // remaps never apply under Cmd/Ctrl/Alt, so Cmd+C stays copy
       boolean used = Keys.down(s, k, mods, e.iMb());
-      Glue.debug("key " + k + " mods=" + mods + " used=" + used + " row " + r0 + "->" + s.row + " col " + c0 + "->" + s.col);
+      Glue.debug("key " + k + " mods=" + mods + " used=" + used + " row " + r0 + "->" + s.row + " col " + c0 + "->" + s.col + (s.status.isEmpty() ? "" : " status: " + s.status));
       return used;
     } catch (Throwable ex) { // also Errors: a name missing on another Bitwig build
       Glue.log("key " + k + ": " + ex);

@@ -110,8 +110,8 @@ final class Glue {
   }
 
   static Clip pianoRollClip(Object clip) {
-    Pb c = content(clip);
-    return c == null ? null : PianoRoll.clip(c);
+    // an audio clip (oFQ) is a Pb too, but holds no notes: only an instrument note clip (QJG) is editable
+    return content(clip) instanceof bitwig.obf.QJG c ? PianoRoll.clip(c) : null;
   }
 
   /** Start of a clip on its timeline (arranger beats for an arranger clip; DrA, a Pb, in 6.1.7), NaN if unknown. */
@@ -226,6 +226,38 @@ final class Glue {
       return slot == null ? null : slot.Ml2();
     } catch (IndexOutOfBoundsException e) { return null;
     } catch (Throwable e) { log("scene clip: " + e); return null; }
+  }
+
+  /** A track's launcher clips by scene (null for an empty slot). */
+  static java.util.List<Object> launcherClips(Object track) {
+    var out = new java.util.ArrayList<Object>();
+    if (!(track instanceof bitwig.obf.PiT t)) return out;
+    // shortcut: probes slots until Bitwig throws, capped at 1024 scenes; read the scene count once a call for it is known
+    try { for (int i = 0; i < 1024; i++) { var slot = t.sCA(i); out.add(slot == null ? null : slot.Ml2()); }
+    } catch (IndexOutOfBoundsException e) { // past the last scene
+    } catch (Throwable e) { log("launcher clips: " + e); }
+    return out;
+  }
+
+  /** The track's note clip to show for arranger beat `beat`: the one covering it, else the nearest in time; null if none. */
+  static Object arrangerNoteClipNear(Object track, double beat) {
+    Object best = null;
+    double bestGap = Double.MAX_VALUE;
+    for (Object c : arrangerClips(track)) {
+      if (pianoRollClip(c) == null) continue; // audio clip
+      double gap = Double.isNaN(beat) ? 0 : Math.max(0, Math.max(timelineStart(c) - beat, beat - timelineEnd(c) + 1e-6));
+      if (gap < bestGap) { best = c; bestGap = gap; }
+    }
+    return best;
+  }
+
+  /** The track's launcher note clip in `scene`, else in the nearest scene that has one; null if none. */
+  static Object launcherNoteClipNear(Object track, int scene) {
+    Object best = null;
+    java.util.List<Object> cs = launcherClips(track);
+    for (int i = 0; i < cs.size(); i++)
+      if (cs.get(i) != null && pianoRollClip(cs.get(i)) != null && (best == null || Math.abs(i - scene) < Math.abs(cs.indexOf(best) - scene))) best = cs.get(i);
+    return best;
   }
 
   /** A track's preview player, or null. */

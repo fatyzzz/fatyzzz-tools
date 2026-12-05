@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1
+
+- The right-click menu is now three short ones, chosen by where you click. On a cell: Cut, Copy, Paste, Delete, Transpose (+1, -1, +12, -12), Insert row, Insert row in all columns, Delete row, Loop selected rows; a click outside the selection moves the cursor there first. On a track header: Columns, Solo, New clip, Clone clip for that track. The `...` button and anywhere else: settings only, in View, Input and Scale (mode and root in one list), plus Chain play and Key list. Items show their key in the menu's key column, are divided by separators and are ticked when on.
+- Fixed: Option+Left / Option+Right skipped every track without a clip at the current clip's start (or in its launcher scene), so in a song most tracks could not be reached. They now stop on every track that has a note clip, at any group depth, and open the clip at that time or the track's nearest one; a track with no clip yet is named in the status line.
+- Fixed: an audio clip was treated as a note clip (an empty editable pattern). It now shows the "audio clip" message and audio-only tracks are not stops for track switching.
+- Fx column is typed as in Renoise: `0A37` or `A37`, the cell is four characters wide. A digit typed first no longer blocks entry, and a click in the middle of the cell starts the command at its first place.
+- Fx letters follow Renoise: `Qxx` delay in ticks (was `D`), `Mxx` note volume, velocity = xx / 2 (was `V`), `Yxx` probability (note chance), `C0y` cut after y ticks, `Rxy` a note every y ticks, `Axy` and `Pxx` as before. The old `D` and `V` are gone.
+- The grid font is Bitwig's "Console" theme style only; the name "Fixed Grid FieldFont" is gone, Bitwig 6.1.10 has no such style.
+- Renoise's other command letters (U D G I O S B E V T N L W J X Z) name the command in the status line and say it cannot be written into a Bitwig clip yet.
+
 ## 0.2.0
 
 - Patterns: Cmd+Option+B makes a new empty clip (in an empty lane, after the clip, or in the next launcher scene), Cmd+Option+K clones the pattern into a new clip after it; "New clip" buttons on an empty panel and on empty lanes. The toolbar's Bars field changes the clip length (one Undo step).

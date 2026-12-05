@@ -38,8 +38,8 @@ final class Lane {
     CH("Ch"), VEL("Vel"), DLY("Dly"), PAN("Pan"), TMB("Tmb"), PRS("Prs"), CHC("Chc"), FX("Fx");
     final String label;
     Field(String label) { this.label = label; }
-    /** Characters it takes: two hex digits, or letter + two hex digits for FX. */
-    int digits() { return this == FX ? 3 : 2; }
+    /** Characters it takes: two hex digits, or Renoise's "0Lxx" (0, letter, two hex digits) for FX. */
+    int digits() { return this == FX ? 4 : 2; }
   }
 
   private static final Map<Object, View> VIEWS = new WeakHashMap<>();
@@ -264,7 +264,7 @@ final class Lane {
     return p != null && clip != null && p.clip() == clip && p.row() == r && p.col() == c && p.field() == f ? p : null;
   }
 
-  String fxText(int r, int c) { Pending p = pendingAt(r, c, Field.FX); return p == null ? "..." : p.text(); }
+  String fxText(int r, int c) { Pending p = pendingAt(r, c, Field.FX); return p == null ? "...." : p.text(); }
 
   /** A field's hex value at a cell, -1 = empty. */
   int value(Field f, int r, int c) {

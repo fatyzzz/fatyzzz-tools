@@ -84,6 +84,13 @@ final class Painter {
     return new int[] {(int) laneX.get(0)[1], r, (int) laneX.get(0)[2], 0};
   }
 
+  /** The lane whose header (name, column labels) is under a point, or -1. */
+  int headerLane(double x, double y) {
+    if (y < tbH || y >= gridTop || laneX.isEmpty()) return -1;
+    for (int j = laneX.size() - 1; j > 0; j--) if (x >= laneX.get(j)[0] - cw) return (int) laneX.get(j)[1];
+    return (int) laneX.get(0)[1];
+  }
+
   /** After the cursor lane changed by mouse: keeps column and digit inside that lane. */
   static void clampCursor(State s) {
     s.col = Math.max(0, Math.min(s.col, s.L().columns() - 1));
@@ -122,10 +129,8 @@ final class Painter {
       ehb def = drf.EO().aip().jao().cCV();
       float size = (float) (def.SQL() * scale);
       if (wantMono) {
-        for (String style : new String[] {"Fixed Grid FieldFont", "Console"}) {
-          try { f = fixedWidth(w.kI_().beI(ehb.beI("fatyzzz-tracker-" + id + "-" + style, w.jl_().scr().beI(style).Bqk(), size), w)); } catch (Throwable e) { /* no such style in this theme */ }
-          if (f != null) break;
-        }
+        // "Console" is Bitwig's one monospace font style
+        try { f = fixedWidth(w.kI_().beI(ehb.beI("fatyzzz-tracker-" + id + "-Console", w.jl_().scr().beI("Console").Bqk(), size), w)); } catch (Throwable e) { /* no such style in this theme */ }
         if (f == null) f = fixedWidth(shippedMono(w, size));
         monoOk = f != null;
         if (!monoOk) Glue.log("no monospace font found: the UI font is drawn in fixed cells");
@@ -716,7 +721,7 @@ final class Painter {
       case PRS -> "Pressure (per-note aftertouch): 00 to FF. Click to show or hide";
       case CHC -> "Chance that the note plays: FF = always, 80 = half the time. Click to show or hide";
       case CH -> "MIDI channel of the note: 00 to 0F (00 = channel 1). Click to show or hide";
-      case FX -> "Command column: a letter and two digits, e.g. C06 cuts the note after 6 of 12 ticks. Click to show or hide";
+      case FX -> "Command column, typed as in Renoise: A37 or 0A37 (letter, two hex digits) runs once on the row's note. Letters: " + String.join(" ", FxCommand.LETTERS.split("")) + ". Click to show or hide";
     };
   }
 
@@ -838,7 +843,7 @@ final class Painter {
     else if (s.sub == 0) pairs = s.edit
         ? new String[] {"Z X C V B N M", "notes (S D G H J = black keys, Q row = octave up)", "ENTER", "hear this row", "`", "end the note", del, "clear", "ESC", "stop writing", "?", "all keys"}
         : new String[] {"ESC", "write notes", "Z X C V B N M", "play", "ENTER", "hear this row", "SPACE", "Bitwig play", "?", "all keys"};
-    else if (l.field(s.sub) == Lane.Field.FX) pairs = new String[] {String.join(" ", FxCommand.LETTERS.split("")), "command", "0-F", "two hex digits", del, "clear", "?", "all keys"};
+    else if (l.field(s.sub) == Lane.Field.FX) pairs = new String[] {String.join(" ", FxCommand.LETTERS.split("")), "command letter as in Renoise (0A37 or A37: the 0 is optional)", "0-F", "two hex digits", "?", "all keys"};
     else pairs = new String[] {"0-F", "hex digit (0-9, A-F)", del, "clear", "ARROWS", "move", "?", "all keys"};
     String st = !s.status.isEmpty() ? s.status : s.clip == null || l.prClip == null ? s.title : "";
     if (!st.isEmpty()) st = fit(st, Math.max(10, w * 0.6));

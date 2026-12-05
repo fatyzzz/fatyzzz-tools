@@ -221,7 +221,7 @@ public class TrackerCoreSelfTest {
     double ds = 255 / 256.0 * RB;
     eq(List.of(new SetEnd(0, RB / 256), new Move(0, ds)), Edits.setDelay(ps, 0, 0, 255), "setDelay short note stops at next note: shortened, then moved");
     eq(new TNote(0, 0, 60, ds, RB / 256, 1), apply(sd, Edits.setDelay(ps, 0, 0, 255)).get(0), "ends where the next note starts");
-    eq(Edits.setDelay(ps, 0, 0, 255), Fx.apply(ps, 0, 0, fx("0DFF"), 12).changes(), "0DFF same");
+    eq(Edits.setDelay(ps, 0, 0, 235), Fx.apply(ps, 0, 0, fx("0Q0B"), 12).changes(), "0Q0B = 11/12 of a row, in the delay column's 256ths");
     eq(0, pat(apply(sd, Edits.setDelay(ps, 0, 0, 255))).column(1), "next note stays in column 0");
     eq(List.of(new Move(0, 0.125)), Edits.setDelay(ps, 0, 0, 0x80), "short note keeps duration when it fits");
     eq(List.of(new SetEnd(0, RB / 256), new Move(0, ds)), Edits.setDelay(pat(List.of(new TNote(0, 0, 60, 0, 0.2495, 1), sd.get(1))), 0, 0, 255), "min length when the old end is just past the start");
@@ -539,30 +539,33 @@ public class TrackerCoreSelfTest {
     eq(60, key(pc3, 4, 1), "pasted where it was pasted"); eq(5, pc3.noteAt(4, 1).channel(), "pasted channel"); eq(0xC0, pc3.cellX(4, 1).pan(), "pasted pan"); eq(Cell.EMPTY, pc3.cell(0, 0), "cut source gone");
 
     // --- 4. FX commands
-    eq(new FxCommand('D', 0x40), fx("0D40"), "parse"); eq(fx("0D40"), fx("0d40"), "parse lower case"); eq(fx("0D40"), fx(" D40 "), "parse short");
-    for (String bad : new String[] {null, "", "....", "0000", "0Z10", "0DG1", "0D4", "00D40", "1D40", "D"}) eq(null, fx(bad), "parse rejects " + bad);
-    eq("0D40", fx("d40").toString(), "toString"); eq("0R0F", new FxCommand('R', 15).toString(), "toString pads"); eq(fx("0AFF"), fx(fx("0AFF").toString()), "toString round trip");
+    eq(new FxCommand('Q', 0x40), fx("0Q40"), "parse"); eq(fx("0Q40"), fx("0q40"), "parse lower case"); eq(fx("0Q40"), fx(" Q40 "), "parse short: Renoise's leading 0 is optional");
+    for (String bad : new String[] {null, "", "....", "0000", "0Z10", "0QG1", "0Q4", "00Q40", "1Q40", "Q"}) eq(null, fx(bad), "parse rejects " + bad);
+    eq("0Q40", fx("q40").toString(), "toString"); eq("0R0F", new FxCommand('R', 15).toString(), "toString pads"); eq(fx("0AFF"), fx(fx("0AFF").toString()), "toString round trip");
     eq(3, fx("0R34").x(), "x"); eq(4, fx("0R34").y(), "y");
-    eq("DVPCRA", FxCommand.LETTERS, "letters");
-    for (String s : new String[] {"0G10", "0U10", "0W10"}) eq(null, fx(s), s + " is gone: it never did anything");
+    eq("ACMPQRY", FxCommand.LETTERS, "letters");
+    for (char fl : FxCommand.LETTERS.toCharArray()) { check(!FxCommand.usage(fl).isEmpty(), "usage of " + ch); eq(null, FxCommand.renoise(fl), fl + " is ours"); }
+    for (char fl : "UDGIOSBEZVTNLWJX".toCharArray()) { check(FxCommand.renoise(fl) != null, "Renoise's " + fl + " is named"); eq(null, fx("0" + fl + "10"), fl + " cannot be written"); }
+    eq("pitch slide down", FxCommand.renoise('D'), "Renoise D"); eq("vibrato", FxCommand.renoise('V'), "Renoise V"); eq(null, FxCommand.renoise('F'), "F is no command"); eq(null, FxCommand.renoise('0'), "0 is no command");
     eq(12, Fx.TICKS_PER_ROW, "ticks per row");
-    eq(Edits.setDelay(p, 0, 1, 0x80), Fx.apply(p, 0, 1, fx("0D80"), 12).changes(), "0Dxx = delay column");
-    eq(List.of(new SetVelocity(1, 64 / 127.0), new SetVelocity(0, 64 / 127.0)), Fx.apply(p, 0, -1, fx("0V40"), 12).changes(), "0Vxx on all columns");
-    eq(List.of(new SetVelocity(0, 1.0)), Fx.apply(p, 0, 1, fx("0V7F"), 12).changes(), "0V7F = full"); eq(List.of(), Fx.apply(p, 0, 1, fx("0V80"), 12).changes(), "above 7F is not a velocity"); eq(List.of(new SetPan(1, 1.0)), Fx.apply(p, 0, 0, fx("0PFF"), 12).changes(), "0Pxx");
-    eq(List.of(), Fx.apply(p, 3, -1, fx("0V40"), 12).changes(), "fx on an empty row"); eq(List.of(), Fx.apply(p, 4, -1, fx("0C01"), 12).changes(), "fx on an OFF row"); eq(List.of(), Fx.apply(p, 16, -1, fx("0V40"), 12).changes(), "fx row out of range");
-    eq(List.of(), Fx.apply(p, -1, -1, fx("0V40"), 12).changes(), "fx negative row"); eq(List.of(), Fx.apply(p, 0, -1, null, 12).changes(), "fx null command"); eq(List.of(), Fx.apply(p, 0, 2, fx("0V40"), 12).changes(), "fx spare column");
+    eq(Edits.setDelay(p, 0, 1, 0x80), Fx.apply(p, 0, 1, fx("0Q06"), 12).changes(), "0Q06 = 6 ticks = delay column 80"); eq(Edits.setDelay(p, 0, 1, 0x80), Fx.apply(p, 0, 1, fx("0Q03"), 6).changes(), "6 ticks per row"); eq(List.of(), Fx.apply(p, 0, 1, fx("0Q0C"), 12).changes(), "a delay of a whole row is not a delay");
+    eq(List.of(new SetVelocity(1, 64 / 127.0), new SetVelocity(0, 64 / 127.0)), Fx.apply(p, 0, -1, fx("0M80"), 12).changes(), "0Mxx on all columns: volume 80 = velocity 40");
+    eq(List.of(new SetVelocity(0, 1.0)), Fx.apply(p, 0, 1, fx("0MFF"), 12).changes(), "0MFF = full"); eq(List.of(new SetVelocity(0, 0.0)), Fx.apply(p, 0, 1, fx("0M01"), 12).changes(), "0M01 rounds down");
+    eq(List.of(new SetChance(0, TNoteX.unitFromHex(0x80))), Fx.apply(p, 0, 1, fx("0Y80"), 12).changes(), "0Yxx = the chance column"); eq(List.of(), Fx.apply(p, 0, 1, fx("0Y00"), 12).changes(), "0Y00"); eq(List.of(new SetPan(1, 1.0)), Fx.apply(p, 0, 0, fx("0PFF"), 12).changes(), "0Pxx");
+    eq(List.of(), Fx.apply(p, 3, -1, fx("0M80"), 12).changes(), "fx on an empty row"); eq(List.of(), Fx.apply(p, 4, -1, fx("0C01"), 12).changes(), "fx on an OFF row"); eq(List.of(), Fx.apply(p, 16, -1, fx("0M80"), 12).changes(), "fx row out of range");
+    eq(List.of(), Fx.apply(p, -1, -1, fx("0M80"), 12).changes(), "fx negative row"); eq(List.of(), Fx.apply(p, 0, -1, null, 12).changes(), "fx null command"); eq(List.of(), Fx.apply(p, 0, 2, fx("0M80"), 12).changes(), "fx spare column");
     List<Change> fc = Fx.apply(p, 0, 1, fx("0C06"), 12).changes();
     eq(1, fc.size(), "0Cxx one change"); eq(0, ((SetEnd) fc.get(0)).noteId(), "0Cxx note"); near(0.125, ((SetEnd) fc.get(0)).end(), "0C06 = half a row");
     near(0.25 / 12, ((SetEnd) Fx.apply(p, 0, 1, fx("0C01"), 12).changes().get(0)).end(), "0C01 = 1 tick"); eq(List.of(), Fx.apply(p, 0, 1, fx("0C00"), 12).changes(), "0C00 would be a zero-length note"); near(0.125, ((SetEnd) Fx.apply(p, 0, 1, fx("0C03"), 6).changes().get(0)).end(), "6 ticks per row");
     near(0.125, ((SetEnd) Fx.apply(p, 0, 1, fx("0C06"), 0).changes().get(0)).end(), "ticksPerRow < 1 = 12"); near(0.26 + 0.25 / 12, ((SetEnd) Fx.apply(p, 1, 0, fx("0C01"), 12).changes().get(0)).end(), "cut counts from the delayed start");
-    eq(List.of(), Fx.apply(p, 0, 1, fx("0CFF"), 12).changes(), "cut never extends"); eq(List.of(), Fx.apply(p, 0, 0, fx("0C0C"), 12).changes(), "cut at the current end: no change");
+    eq(List.of(), Fx.apply(p, 0, 0, fx("0C0F"), 12).changes(), "cut never extends"); eq(List.of(), Fx.apply(p, 0, 1, fx("0C46"), 12).changes(), "Cxy with a volume x is not written"); eq(List.of(), Fx.apply(p, 0, 0, fx("0C0C"), 12).changes(), "cut at the current end: no change");
     // retrigger
     List<Change> rt = Fx.apply(p, 0, 1, fx("0R34"), 12).changes();
     eq(3, rt.size(), "0R34: SetEnd + 2 notes");
     List<TNote> r64 = apply(notes, rt).stream().filter(n -> n.key() == 64).sorted(Comparator.comparingDouble(TNote::start)).toList();
     eq(3, r64.size(), "3 notes in total"); near(0, r64.get(0).start(), "rt 0"); near(1 / 12.0, r64.get(0).end(), "rt 0 end"); near(1 / 12.0, r64.get(1).start(), "rt 1"); near(2 / 12.0, r64.get(1).end(), "rt 1 end");
     near(2 / 12.0, r64.get(2).start(), "rt 2"); near(0.5, r64.get(2).end(), "last retrigger keeps the original end"); near(1.0, r64.get(2).velocity(), "rt velocity");
-    eq(2, Fx.apply(p, 0, 1, fx("0RF6"), 12).changes().size(), "retrigger stops at the row end"); eq(List.of(), Fx.apply(p, 0, 1, fx("0R14"), 12).changes(), "x<2"); eq(List.of(), Fx.apply(p, 0, 1, fx("0R40"), 12).changes(), "y=0");
+    eq(2, Fx.apply(p, 0, 1, fx("0RF6"), 12).changes().size(), "retrigger stops at the row end"); eq(rt, Fx.apply(p, 0, 1, fx("0R04"), 12).changes(), "x is ignored"); eq(rt, Fx.apply(p, 0, 1, fx("0RF4"), 12).changes(), "x is ignored, also F"); eq(List.of(), Fx.apply(p, 0, 1, fx("0R40"), 12).changes(), "y=0");
     eq(List.of(), Fx.apply(p, 0, 1, fx("0R2C"), 12).changes(), "first retrigger would be on the next row");
     List<Change> rs = Fx.apply(p, 1, 0, fx("0R43"), 12).changes(); // C5 0.26..0.36, step 0.0625
     eq(2, rs.size(), "retrigger stops at the note end"); near(0.3225, ((SetEnd) rs.get(0)).end(), "rt short"); near(0.3225, ((Add) rs.get(1)).start(), "rt short copy"); near(0.0375, ((Add) rs.get(1)).duration(), "rt short len");
@@ -841,17 +844,18 @@ public class TrackerCoreSelfTest {
     }
 
     // --- T135: FX values that used to do something odd
-    eq(null, fx("0D\u0664\u0660"), "Arabic-Indic digits are not hex"); eq(null, fx("0D\uFF14\uFF10"), "full-width digits are not hex"); eq(new FxCommand('D', 0x4F), fx("0d4f"), "lower-case hex");
+    eq(null, fx("0Q\u0664\u0660"), "Arabic-Indic digits are not hex"); eq(null, fx("0Q\uFF14\uFF10"), "full-width digits are not hex"); eq(new FxCommand('Q', 0x4F), fx("0q4f"), "lower-case hex");
     eq(List.of(new SetPan(0, -1.0)), Fx.apply(p, 0, 1, fx("0P00"), 12).changes(), "0P00"); eq(List.of(new SetPan(0, -127 / 128.0)), Fx.apply(p, 0, 1, fx("0P01"), 12).changes(), "0P01 differs from 0P00");
     eq(List.of(new SetPan(0, 0.0)), Fx.apply(p, 0, 1, fx("0P80"), 12).changes(), "0P80 = centre");
-    for (String s : new String[] {"0V80", "0VFF", "0C00", "0R12", "0R40", "0R00", "0A00"}) eq(new Placed(List.of(), List.of()), Fx.apply(p, 0, -1, fx(s), 12), s + " changes nothing");
-    eq("0R34: 3 retriggers", Fx.explain(fx("0R34"), r34), "explain retrigger"); eq("0A37: arpeggio +3 +7", Fx.explain(fx("0A37"), a37), "explain arpeggio");
-    eq("0V90: velocity is 00-7F", Fx.explain(fx("0V90"), Fx.apply(p, 0, 1, fx("0V90"), 12)), "explain bad velocity"); eq("0V40: velocity 40", Fx.explain(fx("0V40"), Fx.apply(p, 0, 1, fx("0V40"), 12)), "explain velocity");
-    eq("0C00: cut needs 01-FF ticks", Fx.explain(fx("0C00"), Fx.apply(p, 0, 1, fx("0C00"), 12)), "explain C00"); eq("0C06: cut after 6 ticks", Fx.explain(fx("0C06"), Fx.apply(p, 0, 1, fx("0C06"), 12)), "explain cut");
-    eq("0R14: retrigger is Rxy: x notes (2-F), y ticks apart (1-F)", Fx.explain(fx("0R14"), Fx.apply(p, 0, 1, fx("0R14"), 12)), "explain R14");
+    for (String s : new String[] {"0Q0C", "0QFF", "0C00", "0C46", "0Y00", "0R40", "0R00", "0A00"}) eq(new Placed(List.of(), List.of()), Fx.apply(p, 0, -1, fx(s), 12), s + " changes nothing");
+    eq("0R34: 3 retriggers (x, the volume change, is not applied)", Fx.explain(fx("0R34"), r34), "explain retrigger"); eq("0R04: 3 retriggers", Fx.explain(fx("0R04"), r34), "explain retrigger, no x"); eq("0A37: arpeggio +3 +7", Fx.explain(fx("0A37"), a37), "explain arpeggio");
+    eq("0Q0C: delay is 00-0B ticks (12 ticks = one row)", Fx.explain(fx("0Q0C"), Fx.apply(p, 0, 1, fx("0Q0C"), 12)), "explain a delay past the row"); eq("0M80: velocity 40 (volume / 2)", Fx.explain(fx("0M80"), Fx.apply(p, 0, 1, fx("0M80"), 12)), "explain volume");
+    eq("0Y80: chance 80", Fx.explain(fx("0Y80"), Fx.apply(p, 0, 1, fx("0Y80"), 12)), "explain chance"); eq("0C46: only C0y (cut after y ticks) can be written: a Bitwig note cannot drop to volume 4", Fx.explain(fx("0C46"), Fx.apply(p, 0, 1, fx("0C46"), 12)), "explain Cxy");
+    eq("0C00: cut needs 1-F ticks: C01-C0F", Fx.explain(fx("0C00"), Fx.apply(p, 0, 1, fx("0C00"), 12)), "explain C00"); eq("0C06: cut after 6 ticks", Fx.explain(fx("0C06"), Fx.apply(p, 0, 1, fx("0C06"), 12)), "explain cut");
+    eq("0R40: retrigger is Rxy: a note every y ticks (1-B)", Fx.explain(fx("0R40"), Fx.apply(p, 0, 1, fx("0R40"), 12)), "explain R40");
     eq("0R2C: no room for a retrigger in this row", Fx.explain(fx("0R2C"), Fx.apply(p, 0, 1, fx("0R2C"), 12)), "explain R with no room");
     eq("0A00: arpeggio is Axy: +x and +y semitones", Fx.explain(fx("0A00"), Fx.apply(p, 0, 1, fx("0A00"), 12)), "explain A00");
-    eq("0D40: nothing to change on this row", Fx.explain(fx("0D40"), Fx.apply(p, 3, -1, fx("0D40"), 12)), "explain on an empty row"); eq("0D40: delay 40", Fx.explain(fx("0D40"), Fx.apply(p, 0, 1, fx("0D40"), 12)), "explain delay");
+    eq("0Q06: nothing to change on this row", Fx.explain(fx("0Q06"), Fx.apply(p, 3, -1, fx("0Q06"), 12)), "explain on an empty row"); eq("0Q06: delay 6 ticks", Fx.explain(fx("0Q06"), Fx.apply(p, 0, 1, fx("0Q06"), 12)), "explain delay");
     eq("0PC0: pan C0 (00 left, 80 centre, FF right)", Fx.explain(fx("0PC0"), Fx.apply(p, 0, 1, fx("0PC0"), 12)), "explain pan");
 
     // --- T136: a note that lasted to the clip end still does after a row is deleted
@@ -862,7 +866,7 @@ public class TrackerCoreSelfTest {
     eq(List.of(new Move(0, 1.75)), Edits.deleteRow(pat(List.of(new TNote(0, 0, 60, 2.0, 1.0, 1))), 0, -1), "a note with its own end just moves");
 
     // --- T138: gaps in the old self-test
-    eq(List.of(new SetEnd(1, 0.125), new Move(1, 0.125), new SetEnd(0, 0.375), new Move(0, 0.125)), Fx.apply(p, 0, -1, fx("0D80"), 12).changes(), "0Dxx on all columns");
+    eq(List.of(new SetEnd(1, 0.125), new Move(1, 0.125), new SetEnd(0, 0.375), new Move(0, 0.125)), Fx.apply(p, 0, -1, fx("0Q06"), 12).changes(), "0Qxx on all columns");
     eq(List.of(new SetPan(1, 64 / 127.0), new SetPan(0, 64 / 127.0)), Fx.apply(p, 0, -1, fx("0PC0"), 12).changes(), "0Pxx on all columns");
     List<Change> a07 = Fx.apply(p, 0, 0, fx("0A07"), 12).changes(); // x = 0: the second step repeats the note
     eq(3, a07.size(), "0A07"); eq(new SetEnd(1, 0.25 / 3), a07.get(0), "0A07 first step"); eq(60, ((Add) a07.get(1)).key(), "0A07 +0"); eq(67, ((Add) a07.get(2)).key(), "0A07 +7");
@@ -871,7 +875,7 @@ public class TrackerCoreSelfTest {
     Placed rl = Fx.apply(lng, 0, 0, fx("0R44"), 12); // 12 rows long: retriggers stay inside row 0, the last one keeps the end
     eq(3, rl.changes().size(), "R44 on a long note: 3 notes fit in the row"); eq(new SetEnd(0, 1 / 12.0), rl.changes().get(0), "R44 first");
     Add last = (Add) rl.changes().get(2);
-    near(2 / 12.0, last.start(), "R44 last start"); near(3.0, last.start() + last.duration(), "R44 last keeps the original end"); eq("0R44: 3 retriggers", Fx.explain(fx("0R44"), rl), "explain counts what fitted");
+    near(2 / 12.0, last.start(), "R44 last start"); near(3.0, last.start() + last.duration(), "R44 last keeps the original end"); eq("0R44: 3 retriggers (x, the volume change, is not applied)", Fx.explain(fx("0R44"), rl), "explain counts what fitted");
     check(Arrays.equals(bytes(0, 0xFF, 0x51, 3, 0x06, 0x1A, 0x80), Arrays.copyOfRange(Smf.write(notes, 150), 30, 37)), "tempo 150 = 400000 us per beat");
     byte[] dbl = cat(bytes('M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0, 'M', 'T', 'r', 'k', 0, 0, 0, 23),
         bytes(0, 0x90, 0x3C, 0x64, 0x83, 0x60, 0x90, 0x3C, 0x50, 0x83, 0x60, 0x80, 0x3C, 0, 0x83, 0x60, 0x80, 0x3C, 0, 0, 0xFF, 0x2F, 0));
@@ -945,7 +949,7 @@ public class TrackerCoreSelfTest {
 
   /** Random edits at several LPBs. apply() fails when two notes of one key+channel ever sound together (T004, T005). */
   static void fuzz() {
-    String[] cmds = {"0R34", "0R26", "0A37", "0A01", "0A10", "0C03", "0D40", "0DFF", "0D00", "0V40", "0P10"};
+    String[] cmds = {"0R34", "0R26", "0A37", "0A01", "0A10", "0C03", "0Q04", "0Q0B", "0Q00", "0M80", "0Y40", "0P10"};
     for (int lpb : new int[] {4, 3, 7, 12}) {
       Random rnd = new Random(lpb);
       double rb = 1.0 / lpb, clip = lpb == 3 ? 3.5 : 4; // LPB 3: the clip ends inside the grid

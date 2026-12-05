@@ -85,7 +85,7 @@ final class Keys {
     if (s.length == Audition.Length.FIXED_ROWS) s.length = v[(s.length.ordinal() + 1) % v.length];
   }
 
-  private static void transpose(State s, int d, boolean octave) {
+  static void transpose(State s, int d, boolean octave) {
     Pattern pat = s.L().pat;
     Selection t = s.target(), cells = Selection.cells(t.r0(), t.c0(), t.r1(), t.c1()); // pitch lives in the note sub-column
     if (s.scale != null && !octave) s.apply(Edits.transposeInScale(pat, cells, s.scale, d), "transpose in scale");
@@ -93,7 +93,7 @@ final class Keys {
   }
 
   /** Backspace: clears what the cursor (or the selection) covers; on a value only that value. */
-  private static void clear(State s) {
+  static void clear(State s) {
     Lane l = s.L();
     Selection sel = s.selection();
     if (sel != null) { s.apply(BlockEdits.delete(l.pat, sel), "clear selection"); return; }
@@ -109,12 +109,31 @@ final class Keys {
     if (s.edit) advance(s);
   }
 
-  private static void deleteRow(State s, int col) {
+  static void deleteRow(State s, int col) {
     s.apply(Edits.deleteRow(s.L().pat, s.row, col), "delete row");
     if (s.status.isEmpty()) s.status = "row removed" + (col < 0 ? " in all columns" : "") + " (" + CMD_NAME + "+Z undoes)";
   }
 
-  private static void insertRow(State s, int col) {
+  // copy / cut / paste: the keys and the right-click menu run these
+
+  static void copy(State s) {
+    clipboard = BlockEdits.copy(s.L().pat, s.target());
+    s.status = "copied " + clipboard.rows() + (clipboard.rows() == 1 ? " row" : " rows") + " x " + clipboard.cols() + (clipboard.cols() == 1 ? " column" : " columns");
+  }
+
+  static void cut(State s) {
+    var cut = BlockEdits.cut(s.L().pat, s.target());
+    clipboard = cut.block();
+    s.apply(cut.changes(), "cut");
+    s.anchorRow = -1;
+  }
+
+  static void paste(State s, boolean mix) {
+    if (clipboard == null) { s.status = "clipboard is empty"; return; }
+    s.apply(BlockEdits.paste(s.L().pat, s.row, s.col, clipboard, mix ? BlockEdits.PasteMode.MIX : BlockEdits.PasteMode.OVERWRITE), "paste");
+  }
+
+  static void insertRow(State s, int col) {
     List<Change> ch = Edits.insertRow(s.L().pat, s.row, col);
     long lost = ch.stream().filter(c -> c instanceof Change.Remove).count(); // insertRow removes only notes pushed off
     s.apply(ch, "insert row");
@@ -219,20 +238,9 @@ final class Keys {
       if (s.edit) advance(s);
     });
     bind(ed, "0 1 2 3 4 5 6 7 8 9", ALT, "Edit step 0-9", (s, k, sh) -> s.step = k.charAt(0) - '0');
-    bind(ed, "c", CMD, "Copy", (s, k, sh) -> {
-      clipboard = BlockEdits.copy(s.L().pat, s.target());
-      s.status = "copied " + clipboard.rows() + (clipboard.rows() == 1 ? " row" : " rows") + " x " + clipboard.cols() + (clipboard.cols() == 1 ? " column" : " columns");
-    });
-    bind(ed, "x", CMD, "Cut", (s, k, sh) -> {
-      var cut = BlockEdits.cut(s.L().pat, s.target());
-      clipboard = cut.block();
-      s.apply(cut.changes(), "cut");
-      s.anchorRow = -1;
-    });
-    bind(ed, "v", CMD | ANY, "Paste (Shift: mix with what is there)", (s, k, sh) -> {
-      if (clipboard == null) { s.status = "clipboard is empty"; return; }
-      s.apply(BlockEdits.paste(s.L().pat, s.row, s.col, clipboard, sh ? BlockEdits.PasteMode.MIX : BlockEdits.PasteMode.OVERWRITE), "paste");
-    });
+    bind(ed, "c", CMD, "Copy", (s, k, sh) -> copy(s));
+    bind(ed, "x", CMD, "Cut", (s, k, sh) -> cut(s));
+    bind(ed, "v", CMD | ANY, "Paste (Shift: mix with what is there)", (s, k, sh) -> paste(s, sh));
     bind(ed, "a", CMD, "Select the whole pattern", (s, k, sh) -> { s.anchorRow = 0; s.anchorCol = 0; s.anchorSub = 0; s.row = rows(s) - 1; s.col = s.L().columns() - 1; s.sub = 0; });
     bind(ed, "l", CMD, "Interpolate velocities (first to last note of the selection)", (s, k, sh) -> {
       List<Change> ch = BlockEdits.interpolateVelocity(s.L().pat, s.target());
@@ -384,7 +392,7 @@ final class Keys {
         out.add(new String[] {b.group(), "Z X C V B N M, Q W E R T Y U", "Notes: two piano rows"});
         out.add(new String[] {b.group(), "Shift+note key", "Chord in the scale (no scale: the note goes in the next column)"});
         out.add(new String[] {b.group(), "0-9 A-F", "Two hex digits in Vel / Dly / Pan / ... (Vel 00-7F)"});
-        out.add(new String[] {b.group(), String.join(" ", FxCommand.LETTERS.split("")), "Fx letter, then two hex digits: runs once"});
+        out.add(new String[] {b.group(), String.join(" ", FxCommand.LETTERS.split("")), "Fx column, as in Renoise: letter, then two hex digits (0A37 or A37); runs once, on the row's note"});
       }
     }
     return out;
@@ -474,29 +482,44 @@ final class Keys {
     return true;
   }
 
-  /** Fx: letter, then two hex digits; the command runs once, on the last digit, and nothing of it is kept but its notes. */
+  /** Fx, typed as in Renoise ("0A37", the 0 optional): the command runs once, on the last digit, and nothing of it is
+   *  kept but its notes. */
   private static boolean fx(State s, Lane l, char c, Lane.Pending p) {
     int at = l.locate(s.sub)[1];
     char u = Character.toUpperCase(c);
     if (!s.edit) { s.status = State.EDIT_OFF; return true; }
-    if (l.pat.cell(s.row, s.col).key() < 0) { s.status = "no note on this row"; return true; }
-    if (at == 0) {
-      if (FxCommand.LETTERS.indexOf(u) < 0) { s.status = "Fx letters: " + String.join(" ", FxCommand.LETTERS.split("")); return true; }
-      Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, u + "..");
+    if (l.pat.cell(s.row, s.col).key() < 0) { s.status = "no note on this row: an Fx command changes the row's note, it is not stored"; return true; }
+    if (p == null) { s.sub -= at; at = 0; } // nothing typed yet: the command starts at the cell's first place, wherever a click left the cursor
+    Lane.pending = p; // a refused key leaves what is typed
+    if (at == 0) { // Renoise's leading 0: typed or not, the letter goes in the second place
+      Lane.pending = p = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, "0...");
+      s.sub++;
+      if (u == '0') return true;
+      at = 1;
+    }
+    if (at == 1) {
+      String letters = String.join(" ", FxCommand.LETTERS.split("")), other = FxCommand.renoise(u);
+      if (FxCommand.LETTERS.indexOf(u) < 0) {
+        s.status = other == null ? "Fx command letters: " + letters
+            : "0" + u + "xx (Renoise: " + other + ") cannot be written into a Bitwig clip yet; works: " + letters;
+        return true;
+      }
+      Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, "0" + u + "..");
+      s.status = FxCommand.usage(u);
       s.sub++;
       return true;
     }
     if (hex(c) < 0) { s.status = "two hex digits (0-9, A-F) after the letter"; return true; }
-    if (p == null) { s.status = "type the Fx letter first"; return true; }
     String t = p.text().substring(0, at) + u + p.text().substring(at + 1);
-    if (at < 2) { Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, t); s.sub++; return true; }
-    s.sub -= 2;
+    if (at < 3) { Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, t); s.status = FxCommand.usage(t.charAt(1)); s.sub++; return true; }
+    Lane.pending = null;
+    s.sub -= 3;
     FxCommand fc = FxCommand.parse(t);
     if (fc == null) { s.status = t + ": not a command"; return true; }
     Placed done = Fx.apply(l.pat, s.row, s.col, fc, Fx.TICKS_PER_ROW);
     s.apply(done, "fx " + t);
     if (s.status.isEmpty()) s.status = Fx.explain(fc, done);
-    Glue.debug("fx " + fc + " row " + s.row + " col " + s.col);
+    Glue.debug("fx " + fc + " row " + s.row + " col " + s.col + ": " + s.status);
     advance(s);
     return true;
   }
