@@ -44,3 +44,9 @@ The log is `index.log` next to the script, rotated to `index.log.1` above 1 MB.
 ## Linux
 
     7 * * * * cd /opt/fatyzzz-index && GH_TOKEN=$(cat token.txt) python3 build_index.py >> index.log 2>&1
+
+## GitHub Actions
+
+`.github/workflows/index.yml` runs the builder right after a release of this repository is published or edited,
+so the launcher sees it within a couple of minutes instead of up to an hour. It uses the workflow's own token;
+the hourly run stays for other authors' repositories. Run it by hand with `gh workflow run Index`.

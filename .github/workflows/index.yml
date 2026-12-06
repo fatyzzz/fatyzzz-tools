@@ -1,0 +1,18 @@
+# Rebuilds the launcher index right after a release, so the launcher sees it without waiting for the hourly run.
+name: Index
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+concurrency: index
+jobs:
+  index:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'index'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/index/build_index.py
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
