@@ -1,8 +1,11 @@
-# Rebuilds the launcher index right after a release, so the launcher sees it without waiting for the hourly run.
+# Rebuilds the launcher index right after a release here, and every 15 minutes for other authors' repositories
+# (GitHub sends no event for a release in someone else's repository, so those are polled).
 name: Index
 on:
   release:
     types: [published, edited]
+  schedule:
+    - cron: '4-59/15 * * * *'
   workflow_dispatch:
 concurrency: index
 jobs:
