@@ -76,10 +76,10 @@ final class Painter {
       Lane l = s.lanes.get(i);
       int fc = (int) laneX.get(j)[2];
       double rel = (x - laneX.get(j)[0]) / cw;
-      int c = Math.min(l.columns() - 1, fc + (int) (rel / l.colChars()));
-      int ch = (int) (rel - (c - fc) * l.colChars());
-      int sub = l.subAt(ch);
-      return new int[] {i, r, c, Math.min(sub, l.lastSub())};
+      int c = l.colAt(fc * l.colChars() + (int) Math.max(0, rel));
+      int ch = (int) (rel + fc * l.colChars() - l.colX(c));
+      int sub = l.isFx(c) ? Math.max(0, ch) : l.subAt(ch);
+      return new int[] {i, r, c, Math.min(sub, l.lastSub(c))};
     }
     return new int[] {(int) laneX.get(0)[1], r, (int) laneX.get(0)[2], 0};
   }
@@ -93,15 +93,15 @@ final class Painter {
 
   /** After the cursor lane changed by mouse: keeps column and digit inside that lane. */
   static void clampCursor(State s) {
-    s.col = Math.max(0, Math.min(s.col, s.L().columns() - 1));
-    s.sub = Math.max(0, Math.min(s.sub, s.L().lastSub()));
+    s.col = Math.max(0, Math.min(s.col, s.L().allCols() - 1));
+    s.sub = Math.max(0, Math.min(s.sub, s.L().lastSub(s.col)));
   }
 
   /** Shows or hides a value column on a track (Vel always stays). */
   static void toggleField(State s, Lane l, Lane.Field f) {
     if (f == Lane.Field.VEL) return;
     if (!l.view.shown.remove(f)) l.view.shown.add(f);
-    s.sub = Math.min(s.sub, s.L().lastSub());
+    s.sub = Math.min(s.sub, s.L().lastSub(s.col));
     s.reload();
   }
 
@@ -348,7 +348,6 @@ final class Painter {
   private static String noteText(Cell cell) { return cell.key() >= 0 || cell.key() == Cell.KEY_OFF ? Keymap.name(cell.key()) : "..."; }
 
   private static String fieldText(Lane l, Lane.Field f, int r, int c, boolean on) {
-    if (f == Lane.Field.FX) return l.fxText(r, c);
     int v = on ? l.value(f, r, c) : -1;
     return v < 0 ? ".." : HEX2[v & 255];
   }
@@ -416,8 +415,10 @@ final class Painter {
     double gx = rowNumW() + cw;
     // and inside the cursor's lane, so the cursor column fits even when that lane is the only one on screen
     Lane cl = s.lanes.get(cur);
-    int fit = Math.max(1, (int) ((w - gx - cw) / (cl.colChars() * cw))), cc = Math.min(s.col, cl.columns() - 1);
-    if (!holdTop) firstCol.put(cl.view, Math.max(cc - fit + 1, Math.min(cc, Math.min(firstCol(cl), cl.columns() - fit)))); // a drag keeps columns under the pointer
+    int room = (int) ((w - gx - cw) / cw), cc = Math.min(s.col, cl.allCols() - 1), nc = cl.colChars();
+    int lo = Math.min(cl.columns() - 1, Math.max(0, (cl.colX(cc) + cl.colChars(cc) - room + nc - 1) / nc)); // the cursor column's right edge fits
+    int hi = cl.isFx(cc) ? cl.columns() - 1 : cc, most = Math.max(lo, (laneChars(cl) - room + nc - 1) / nc); // and no blank room on the right
+    if (!holdTop) firstCol.put(cl.view, Math.max(lo, Math.min(Math.min(hi, most), firstCol(cl)))); // a drag keeps columns under the pointer
     int first = Math.max(0, Math.min(s.firstLane, cur));
     while (first < cur) {
       double need = gx;
@@ -451,19 +452,25 @@ final class Painter {
   private int firstCol(Lane l) { return Math.max(0, Math.min(firstCol.getOrDefault(l.view, 0), l.columns() - 1)); }
 
   /** Width of a lane's shown columns plus the gap before the next lane. */
-  private double laneW(Lane l) { return ((l.columns() - firstCol(l)) * l.colChars() + 1) * cw; }
+  private double laneW(Lane l) { return (shownChars(l, firstCol(l)) + 1) * cw; }
+
+  /** Characters a lane takes: its note columns, then its Fx columns. */
+  private static int laneChars(Lane l) { return l.columns() * l.colChars() + l.fxCols() * (Lane.FX_CHARS + 1); }
+
+  /** Characters of a lane from its first shown note column on. */
+  private static int shownChars(Lane l, int fc) { return laneChars(l) - fc * l.colChars(); }
 
   private void grid(State s, double w, boolean focused) {
     int rows = s.rows(), n = laneX.size();
     boolean hasSel = s.anchorRow >= 0;
     int selR0 = Math.min(s.anchorRow, s.row), selR1 = Math.max(s.anchorRow, s.row), selC0 = Math.min(s.anchorCol, s.col), selC1 = Math.max(s.anchorCol, s.col);
     Lane[] ls = new Lane[n];
-    boolean[][] masks = new boolean[n][];
+    boolean[] off = new boolean[n];
     int[] ends = new int[n];
     List<List<Lane.Field>> fss = new ArrayList<>(n);
     for (int j = 0; j < n; j++) {
       Lane l = ls[j] = s.lanes.get((int) laneX.get(j)[1]);
-      masks[j] = l.mask();
+      off[j] = l.track != null && Glue.trackMuted(l.track);
       fss.add(l.fields());
       ends[j] = l.prClip == null ? 0 : playableRows(l);
     }
@@ -493,7 +500,7 @@ final class Painter {
         Lane l = ls[j];
         List<Lane.Field> fs = fss.get(j);
         int fc = (int) laneX.get(j)[2];
-        double lx = laneX.get(j)[0], lw = (l.columns() - fc) * l.colChars() * cw;
+        double lx = laneX.get(j)[0], lw = shownChars(l, fc) * cw;
         boolean cursorRow = li == cur && r == s.row;
         if (l.prClip == null) { // no note clip here (none, or audio): dimmed, no cells, the cursor still shows
           rect(lx - cw + px, y, lw + cw - px, rowH, t.outside);
@@ -502,7 +509,7 @@ final class Painter {
         }
         boolean past = r >= ends[j]; // past the clip end or loop end: Bitwig never plays it
         int base = past ? Theme.mix(rowCol, t.outside, 0.7) : rowCol;
-        if (cursorRow && !playing) base = Theme.mix(base, t.band, 0.08);
+        if (cursorRow && !playing) base = Theme.mix(base, t.cursorRow, t.cursorRowMix);
         if (base != rowCol) rect(lx - cw + px, y, lw + cw - px, rowH, base);
         for (int c = fc; c < l.columns(); c++) {
           double cx = lx + (c - fc) * l.colChars() * cw;
@@ -512,9 +519,9 @@ final class Painter {
             rect(x0, y, x1 - x0, rowH, Theme.mix(base, t.accent, 0.18));
           }
           Cell cell = l.pat.cell(r, c);
-          boolean on = cell.key() >= 0, muted = past || masks[j].length > c && masks[j][c] || on && l.pat.extra(cell.noteId()).mute();
+          boolean on = cell.key() >= 0, muted = past || off[j] || on && l.pat.extra(cell.noteId()).mute();
           cells(cx, y, noteText(cell), muted ? t.mutedText : cell.key() == Cell.KEY_OFF ? t.off : t.note, dot);
-          if (on && l.pat.notesAt(r, c).size() > 1) rect(cx + 3 * cw + (cw - dd) / 2, y + 2 * u, dd, dd, muted ? t.mutedText : t.note); // more notes (Fx R/A copies) than the cell shows
+          if (on && l.pat.notesAt(r, c).size() > 1) rect(cx + 3 * cw + (cw - dd) / 2, y + 2 * u, dd, dd, muted ? t.mutedText : t.note); // more notes than the cell shows
           if (l.endsOffGrid(r, c)) rect(cx - cw * 0.8, y + rowH / 2, cw * 0.6, px, Theme.mix(base, t.off, 0.7)); // a note ends inside this row
           for (int fi = 0; fi < fs.size(); fi++) {
             Lane.Field f = fs.get(fi);
@@ -534,6 +541,24 @@ final class Painter {
             } else frame(sx, y, sw, rowH, cc);
           }
         }
+        for (int k = 0; k < l.fxCols(); k++) { // the track's Fx columns: the text the notes follow
+          int c = l.columns() + k;
+          double cx = lx + (l.colX(c) - fc * l.colChars()) * cw;
+          if (cx >= w) break;
+          if (li == cur && hasSel && r >= selR0 && r <= selR1 && c >= selC0 && c <= selC1)
+            rect(c == Math.max(selC0, fc) ? cx - px : cx - cw + px, y, (c == Math.max(selC0, fc) ? 0 : cw - 2 * px) + Lane.FX_CHARS * cw + 2 * px, rowH, Theme.mix(base, t.accent, 0.18));
+          String txt = l.fxText(r, k);
+          FxCommand cmd = FxCommand.parse(txt);
+          boolean textOnly = cmd != null && cmd.kind() != FxCommand.Kind.NATIVE; // Bitwig does not play it in Sync
+          cells(cx, y, txt, past || off[j] ? t.mutedText : textOnly ? Theme.mix(base, t.fx, 0.5) : t.fx, dot);
+          if (cursorRow && c == s.col) {
+            double sx = cx + s.sub * cw - px, sw = cw + 2 * px;
+            if (s.edit) {
+              rect(sx, y, sw, rowH, cc);
+              cells(sx + px, y, txt.substring(s.sub, s.sub + 1), Theme.ink(cc), Theme.ink(cc));
+            } else frame(sx, y, sw, rowH, cc);
+          }
+        }
       }
     }
     // selection border, track stripes and rules
@@ -543,7 +568,7 @@ final class Painter {
       double lx = laneX.get(j)[0];
       int fc = (int) laneX.get(j)[2];
       if (li == cur && hasSel && selC1 >= fc) {
-        double x0 = lx + (Math.max(selC0, fc) - fc) * l.colChars() * cw - px, x1 = lx + ((selC1 + 1 - fc) * l.colChars() - 1) * cw + px;
+        double x0 = lx + (l.colX(Math.max(selC0, fc)) - fc * l.colChars()) * cw - px, x1 = lx + (l.colX(Math.min(selC1, l.allCols() - 1)) + l.colChars(Math.min(selC1, l.allCols() - 1)) - 1 - fc * l.colChars()) * cw + px;
         double y0 = Math.max(gridTop, gridTop + (selR0 - s.top) * rowH), y1 = Math.min(gridBottom, gridTop + (selR1 + 1 - s.top) * rowH);
         int bc = Theme.mix(t.bg, t.accent, 0.6);
         if (y1 > y0) {
@@ -562,7 +587,7 @@ final class Painter {
       if (j > 0) rect(lx - cw, gridTop, px, gridBottom - gridTop, t.line);
       if (l.clip == null && l.track != null && s.lanes.size() > 1) { // an all-tracks lane without a clip: make one here
         use(ui);
-        boolean room = tw("New clip") + 16 * u <= (l.columns() - fc) * l.colChars() * cw;
+        boolean room = tw("New clip") + 16 * u <= shownChars(l, fc) * cw;
         final int laneIndex = li;
         button(lx, gridTop + 4 * u, room ? "New clip" : "+", () -> { s.lane = laneIndex; s.anchorRow = -1; clampCursor(s); s.newClip(); },
             "Make a new note clip on " + l.name + " here");
@@ -608,7 +633,7 @@ final class Painter {
       int li = (int) lane[1];
       Lane l = s.lanes.get(li);
       int fc = (int) lane[2];
-      double lx = lane[0], rx = lx - cw + (j == 0 ? 0 : px), rw = (l.columns() - fc) * l.colChars() * cw + cw, y = top;
+      double lx = lane[0], rx = lx - cw + (j == 0 ? 0 : px), rw = shownChars(l, fc) * cw + cw, y = top;
       if (j == 0) { rx = 0; rw += lx - cw; }
       if (j > 0) rect(lx - cw, top, px, gridTop - top, t.line);
       if (li == cur && s.lanes.size() > 1) rect(rx, y, rw, gridTop - y, t.headerSel);
@@ -617,7 +642,7 @@ final class Painter {
       rect(rx, y, bw, barH, bc);
       if (Math.abs(Theme.lum(bc) - Theme.lum(t.header)) < 24) frame(rx, y, bw, barH, Theme.mix(t.header, t.text, 0.35)); // a near-black track colour
       y += barH;
-      double end = lx + (l.columns() - fc) * l.colChars() * cw - cw, hx = lx; // the name row, filled from the left so the start is on screen
+      double end = lx + shownChars(l, fc) * cw - cw, hx = lx; // the name row, filled from the left so the start is on screen
       final int laneIndex = li;
       // note columns scrolled off this track: a count on each side, a click moves the cursor there; the left one sits
       // in the row-number gutter for the first lane on screen, else at the start of the name row (not over M/S)
@@ -630,11 +655,20 @@ final class Painter {
         edgeMark(hx, y, tw(lab) + 8 * u, nameH, lab, li == cur && s.lanes.size() > 1 ? t.headerSel : t.header, toLeft, leftTip);
         hx += tw(lab) + 10 * u;
       }
-      if (s.lanes.size() > 1 && l.track != null) { // all tracks: solo this track for Shift+Enter and Free play
-        double sh = Math.round(12 * u), pad = 3 * u, sw = tw("S") + 2 * pad;
-        seg(hx, y + Math.round((nameH - sh) / 2), sh, pad, new String[] {"S"}, new int[] {s.soloTracks.contains(l.track) ? t.solo : t.toggle},
-            new Runnable[] {() -> s.toggleSoloTrack(laneIndex)}, new String[] {"Solo " + l.name + ": Shift+Enter and Free play sound only the soloed tracks"}, y, nameH);
+      if (l.track != null) { // Bitwig's own track mute and solo: the whole track, as in the mixer
+        double sh = Math.round(12 * u), pad = 3 * u, sw = tw("M") + tw("S") + 4 * pad + px;
+        seg(hx, y + Math.round((nameH - sh) / 2), sh, pad, new String[] {"M", "S"},
+            new int[] {Glue.trackMuted(l.track) ? t.mute : t.toggle, Glue.trackSolo(l.track) ? t.solo : t.toggle},
+            new Runnable[] {() -> Glue.toggleTrack(l.track, false), () -> Glue.toggleTrack(l.track, true)},
+            new String[] {"Mute " + l.name + " (Bitwig's track mute)", "Solo " + l.name + " (Bitwig's track solo)"}, y, nameH);
         hx += sw + 5 * u;
+      }
+      if (l.prClip != null) { // Fx columns of this track: - and + at the right end of the name row
+        double sh = Math.round(12 * u), pad = 3 * u, sw = tw("-") + tw("+") + 4 * pad + px, bx = Math.min(rx + rw, w) - sw - 3 * u;
+        if (bx > lx + 4 * cw) seg(bx, y + Math.round((nameH - sh) / 2), sh, pad, new String[] {"-", "+"}, new int[] {t.toggle, t.toggle},
+            new Runnable[] {() -> Keys.fxColumns(s, laneIndex, -1), () -> Keys.fxColumns(s, laneIndex, 1)},
+            new String[] {"Remove the last Fx column of " + l.name + " (Cmd+Alt+-)", "Add an Fx column to " + l.name + " (Cmd+Alt+=)"}, y, nameH);
+        if (bx > lx + 4 * cw) end = bx - 3 * u;
       }
       use(ui);
       String nm = fit(l.name, Math.max(cw, end - hx));
@@ -655,16 +689,15 @@ final class Painter {
         double cx = lx + (c - fc) * l.colChars() * cw;
         if (cx + (l.colChars() - 1) * cw <= w) shown++;
         final int col = c;
-        boolean m = l.view.muted.contains(c), so = l.view.solo.contains(c);
-        double sh = Math.round(12 * u), sy = y + Math.round((labH - sh) / 2 - u), pad = (3 * cw - px - tw("M") - tw("S")) / 4;
-        seg(cx, sy, sh, pad, new String[] {"M", "S"}, new int[] {m ? t.mute : t.toggle, so ? t.solo : t.toggle},
-            new Runnable[] {() -> { if (!l.view.muted.remove(col)) l.view.muted.add(col); }, () -> { if (!l.view.solo.remove(col)) l.view.solo.add(col); }},
-            new String[] {"Mute note column " + (c + 1) + " of " + l.name, "Solo note column " + (c + 1) + " of " + l.name}, y, labH);
+        double sh = Math.round(12 * u), sy = y + Math.round((labH - sh) / 2 - u);
+        text(cx, sy, sh, "NOTE", t.label);
         for (int fi = 0; fi < fs.size(); fi++) {
           String lab = fs.get(fi).label.toUpperCase();
           text(cx + l.fieldChar(fi) * cw + (fs.get(fi).digits() * cw - tw(lab)) / 2, sy, sh, lab, t.label);
         }
       }
+      double fy = y + Math.round((labH - Math.round(12 * u)) / 2 - u), fxX = lx + (l.colX(l.columns()) - fc * l.colChars()) * cw;
+      for (int k = 0; k < l.fxCols(); k++) text(fxX + k * (Lane.FX_CHARS + 1) * cw, fy, Math.round(12 * u), "FX" + (l.fxCols() > 1 ? " " + (k + 1) : ""), t.label);
       if (fc > 0 && j == 0) {
         String lab = "< " + fc;
         edgeMark(0, y, Math.min(Math.max(tw(lab) + 8 * u, rowNumW()), lx - cw), labH, lab, t.header, toLeft, leftTip);
@@ -721,7 +754,7 @@ final class Painter {
       case PRS -> "Pressure (per-note aftertouch): 00 to FF. Click to show or hide";
       case CHC -> "Chance that the note plays: FF = always, 80 = half the time. Click to show or hide";
       case CH -> "MIDI channel of the note: 00 to 0F (00 = channel 1). Click to show or hide";
-      case FX -> "Command column, typed as in Renoise: A37 or 0A37 (letter, two hex digits) runs once on the row's note. Letters: " + String.join(" ", FxCommand.LETTERS.split("")) + ". Click to show or hide";
+      case FX -> "Command column, typed as in Renoise: A37 or 0A37 (letter, two hex digits); it stays in its row and the row's notes follow it. Letters: " + String.join(" ", FxCommand.LETTERS.split("")) + ". Click to show or hide";
     };
   }
 
@@ -741,7 +774,7 @@ final class Painter {
 
     // what goes on the right, pinned to the edge: "..." and "?" always (everything else is in that menu too)
     String zoom = Options.fmt(Options.zoom);
-    Lane.Field[] fields = Lane.Field.values();
+    Lane.Field[] fields = java.util.Arrays.stream(Lane.Field.values()).filter(f -> f != Lane.Field.FX).toArray(Lane.Field[]::new); // Fx columns: + and - on the track header
     String[] labels = new String[fields.length], fieldTips = new String[fields.length];
     for (int i = 0; i < fields.length; i++) { labels[i] = fields[i].label; fieldTips[i] = fieldTip(fields[i]); }
     double colPad = 6 * u, mw = toggleW("...", false);
@@ -838,14 +871,18 @@ final class Painter {
     else if (!focused) { pairs = new String[] {"", "Click the panel: until then your keys go to Bitwig"}; lone = t.accent; }
     else if (s.help) pairs = new String[] {"ESC", "close the key list", "WHEEL", "more keys"};
     else if (l.prClip == null) pairs = new String[] {"?", "keys"};
-    else if (s.sub == 0 && s.edit && l.notes.isEmpty())
+    else if (!l.isFx(s.col) && s.sub == 0 && s.edit && l.notes.isEmpty())
       pairs = new String[] {"Z X C V B N M", "type your first note: the keys are a piano", "ENTER", "hear the row"};
-    else if (s.sub == 0) pairs = s.edit
+    else if (!l.isFx(s.col) && s.sub == 0) pairs = s.edit
         ? new String[] {"Z X C V B N M", "notes (S D G H J = black keys, Q row = octave up)", "ENTER", "hear this row", "`", "end the note", del, "clear", "ESC", "stop writing", "?", "all keys"}
         : new String[] {"ESC", "write notes", "Z X C V B N M", "play", "ENTER", "hear this row", "SPACE", "Bitwig play", "?", "all keys"};
-    else if (l.field(s.sub) == Lane.Field.FX) pairs = new String[] {String.join(" ", FxCommand.LETTERS.split("")), "command letter as in Renoise (0A37 or A37: the 0 is optional)", "0-F", "two hex digits", "?", "all keys"};
+    else if (l.isFx(s.col)) pairs = new String[] {String.join(" ", FxCommand.LETTERS.split("")), "command letter as in Renoise (0A37 or A37: the 0 is optional); it stays in its row", "0-F", "two hex digits", "?", "all keys"};
     else pairs = new String[] {"0-F", "hex digit (0-9, A-F)", del, "clear", "ARROWS", "move", "?", "all keys"};
     String st = !s.status.isEmpty() ? s.status : s.clip == null || l.prClip == null ? s.title : "";
+    if (st.isEmpty() && l.prClip != null && l.isFx(s.col)) { // resting on a stored command: say what it does and where it plays
+      FxCommand here = l.fxAt(s.row, s.col - l.columns());
+      if (here != null) st = io.github.fatyzzz.tracker.core.Fx.explain(here);
+    }
     if (!st.isEmpty()) st = fit(st, Math.max(10, w * 0.6));
     double x = 8 * u, right = w - 8 * u - (st.isEmpty() ? 0 : tw(st) + 12 * u);
     for (int i = 0; i + 1 < pairs.length && x < right; i += 2) {

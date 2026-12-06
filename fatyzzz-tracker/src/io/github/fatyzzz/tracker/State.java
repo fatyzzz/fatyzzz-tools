@@ -40,7 +40,6 @@ final class State {
   boolean help; // the `?` key list is shown over the grid
   boolean chainPlay; // Free play runs on through the touching clips of the track
   int loopFrom = -1, loopTo = -1; // Free play loops rows loopFrom..loopTo (both included); -1 = the whole pattern
-  final Set<Object> soloTracks = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()); // tracks heard alone in all-tracks play; empty = all
   int channel; // MIDI channel 0-15 of typed notes
   static final int NEW_BARS = 4; // length of a new pattern, the size the empty panel shows
   static final String EDIT_OFF = "EDIT is off: keys only play (Esc turns it on)";
@@ -59,7 +58,7 @@ final class State {
    *  whole cells, as the painter shows it. */
   Selection selection() {
     if (anchorRow < 0) return null;
-    if (anchorCol != col || anchorSub == 0 || sub == 0) return Selection.cells(anchorRow, anchorCol, row, col);
+    if (anchorCol != col || anchorSub == 0 || sub == 0 || L().isFx(col)) return Selection.cells(anchorRow, anchorCol, row, col);
     Lane l = L();
     return new Selection(anchorRow, anchorCol, l.selSub(anchorSub), row, col, l.selSub(sub));
   }
@@ -169,8 +168,8 @@ final class State {
     Lane b = lanes.get(bound);
     title = clip == null ? NO_CLIP : b.prClip == null ? NOT_NOTES : b.name + " / " + Glue.clipName(clip);
     row = Math.max(0, Math.min(row, rows - 1));
-    col = Math.min(col, L().columns() - 1);
-    sub = Math.min(sub, L().lastSub());
+    col = Math.min(col, L().allCols() - 1);
+    sub = Math.min(sub, L().lastSub(col));
     if (anchorRow >= rows) anchorRow = -1;
     if (loopTo >= rows) loopFrom = loopTo = -1;
     repaint();
@@ -183,8 +182,8 @@ final class State {
     anchorRow = -1;
     if (lanes.size() > 1) {
       lane = Math.floorMod(lane + d, lanes.size());
-      col = Math.min(col, L().columns() - 1);
-      sub = Math.min(sub, L().lastSub());
+      col = Math.min(col, L().allCols() - 1);
+      sub = Math.min(sub, L().lastSub(col));
       Glue.selectTrack(L().track);
       return;
     }
@@ -306,8 +305,10 @@ final class State {
     if (l.prClip == null) { status = l.clip == null ? "no clip to clone" : NOT_NOTES; return; }
     if (l.offset > 0) { status = "this lane shows the clip from its middle: open the clip itself to clone it"; return; }
     Block all = l.pat.columns() == 0 ? null : BlockEdits.copy(l.pat, Selection.all(l.pat));
+    String fxText = Glue.keywords(l.clip);
     Object c = make(l, Glue.length(l.clip));
     if (c == null) return;
+    if (!fxText.isEmpty()) Glue.setKeywords(c, fxText); // the Fx text goes with the pattern; the pasted notes then follow it
     int keep = lpb; // the block's rows are at this LPB
     open(c, l.arranger);
     if (lpb != keep) setLpb(keep);
@@ -387,13 +388,6 @@ final class State {
     status = "Free play loops " + (loopTo - loopFrom + 1) + " rows";
   }
 
-  /** Adds a lane's track to the tracks heard alone in all-tracks play, or takes it out. */
-  void toggleSoloTrack(int i) {
-    if (i < 0 || i >= lanes.size() || lanes.get(i).track == null) return;
-    Object t = lanes.get(i).track;
-    if (!soloTracks.remove(t)) soloTracks.add(t);
-  }
-
   // ---------------- edits ----------------
 
   void apply(List<Change> changes, String label) { applyTo(L(), changes, null, label); }
@@ -403,6 +397,19 @@ final class State {
   private void applyTo(Lane l, List<Change> changes, List<Integer> addColumns, String label) {
     if (!edit) { status = EDIT_OFF; return; }
     String err = l.apply(changes, addColumns, label);
+    status = err;
+    reload();
+    // the Fx text rules its notes: after an edit they follow it again (a typed-over velocity under an M command comes back)
+    for (Lane now : lanes) {
+      if (now.clip != l.clip || now.offset != l.offset || now.fx.isEmpty() || !err.isEmpty()) continue;
+      List<Change> d = io.github.fatyzzz.tracker.core.Fx.derive(now.pat, now::rowFx, 0, now.pat.rows() - 1, "");
+      if (!d.isEmpty()) { status = now.apply(d, null, "Fx"); reload(); }
+      break;
+    }
+  }
+
+  /** After an Fx text edit on a lane (its result is the status): the grid is read again. */
+  void fx(String err) {
     status = err;
     reload();
   }

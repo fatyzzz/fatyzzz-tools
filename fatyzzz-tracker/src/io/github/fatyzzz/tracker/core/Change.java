@@ -16,4 +16,9 @@ public sealed interface Change {
   record SetPressure(int noteId, double pressure) implements Change {}
   record SetChance(int noteId, double chance) implements Change {}
   record SetMute(int noteId, boolean mute) implements Change {}
+  /** Bitwig's note repeat: count + 1 equal slices of the note (0 = off), velocity ramping by velEnd (-1..1) to the last. */
+  record SetRepeat(int noteId, int count, double velEnd) implements Change {}
+  /** Replaces a per-note expression lane: kind LANE_*, points at `times` (beats from the note start); empty = clear. */
+  record SetLane(int noteId, int kind, java.util.List<Double> times, java.util.List<Double> values) implements Change {}
+  int LANE_TRANSPOSE = 0, LANE_GAIN = 1, LANE_PAN = 2;
 }

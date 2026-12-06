@@ -57,7 +57,7 @@ Numbers in the panel are **hexadecimal**: 0-9, then A-F for 10-15. Row `10` is t
 | Tmb | Timbre (per-note brightness, MPE): `00`-`FF`, `80` neutral. |
 | Prs | Pressure (per-note aftertouch): `00`-`FF`. |
 | Chc | Chance that the note plays: `FF` always, `80` half the time. |
-| Fx | Command column, typed as in Renoise (`0A37` or `A37`), see Fx commands. |
+| FX 1..8 | Command columns of the track, right of its note columns, typed as in Renoise (`0A37` or `A37`), see Fx commands. |
 | `..` / `...` | Empty or default value. A `~` marks an expression drawn as a curve in the piano roll. |
 | EDIT | Write mode (Esc). Off: keys only play. |
 | Audition | Hearing a note or row through the track's instrument without starting Bitwig. |
@@ -93,7 +93,8 @@ Every F-key action also has a toolbar control, a menu item or a Cmd key.
 | Shift+note key | with a scale set (`...` menu): the scale's chord on that note, in this and the next two columns. Without a scale: the note goes into the next column of the row |
 | ` or Caps Lock; A or 1 in the note column | note off (OFF): ends the note above |
 | 0-9, A-F in Vel / Dly / Pan / Tmb / Prs / Chc | hex value: first digit, then the second, then the cursor steps down |
-| Fx column: `0` (optional), letter, two hex digits | Fx command as in Renoise, run when the last digit is typed (see Fx commands) |
+| Fx column: `0` (optional), letter, two hex digits | Fx command as in Renoise; it stays in its row (see Fx commands) |
+| Cmd+Option+= / Cmd+Option+- | add / remove an Fx column on the cursor's track (1 to 8) |
 | Backspace (the Mac key labelled "delete"), Fn+Delete | clear what is under the cursor: the note (the note above then lasts to the next note again), or just that value; or the whole selection |
 | Shift+Backspace | remove the row in the cursor column: the notes below in that column move up one row |
 | Cmd+Shift+Backspace | remove the row in every column of the track |
@@ -140,42 +141,61 @@ Other Cmd keys go to Bitwig as usual (save, Undo...).
 
 ## Fx commands
 
-The Fx column is typed as in Renoise: `0A37` or just `A37` (the leading `0` is optional; the cell shows `0A37`).
-A command needs a note on its row. It runs once, when the last digit is typed, on the note(s) starting on that
-row; the cells then show what it changed and the status line says what was done (for example "0R34: 3 retriggers").
-The command text itself is not kept: a Bitwig clip stores notes, not commands, and typing it again does not run
-it twice. Cmd+Z undoes it.
+Every track has 1 to 8 Fx columns right of its note columns (`+` / `-` on the track header, the header's
+right-click menu, Cmd+Option+= / Cmd+Option+-). A command is typed as in Renoise: `0A37` or just `A37` (the
+leading `0` is optional; the cell shows `0A37`). It stays in its row like in Renoise: visible, editable, removed
+with Backspace, copied, pasted and moved by insert / delete row together with the notes, and it plays every time.
+A command works on all note columns of its track: on the notes starting on its row (`M Q Y R`) or sounding in it
+(the rest). No command adds notes to the clip.
 
-| Fx | Range | Does |
-|---|---|---|
-| `Axy` | x, y `0`-`F` | arpeggio: the row is split in three, playing the note, the note + x semitones, the note + y semitones |
-| `C0y` | y `1`-`F` | cut: the note ends after y ticks (12 ticks = one row); never makes a note longer. Renoise's `Cxy` with x above 0 (drop to volume x) cannot be written |
-| `Mxx` | `00`-`FF` | note volume: velocity = xx / 2 (`FF` = `7F`, `80` = `40`) |
-| `Pxx` | `00`-`FF` | pan: `00` left, `80` centre, `FF` right |
-| `Qxx` | `00`-`0B` | delay: the note starts xx ticks late (`06` = half a row, Dly `80`) |
-| `Rxy` | y `1`-`B` | retrigger: a note every y ticks inside the row (`R34`: 3 notes a third of a row apart). x, Renoise's volume change, is not applied |
-| `Yxx` | `01`-`FF` | probability: the note's chance, as the Chc column writes it (`80` = 50%). Renoise's `Y00` (mutually exclusive notes) cannot be written |
+Where the text lives: in the clip's hidden "keywords" string, as `[fztrk1 n=<columns> <beat>@<column>=<text> ...]`
+after whatever else is in that string. It is saved with the project and copied with the clip (also by Clone
+clip). It is keyed by beat, so changing LPB keeps the commands in place. Editing a command is not on Bitwig's
+undo list (the note changes it causes are).
 
-R and A write real notes into the clip, in the same column as the original.
+Sync mode: after every edit the tracker rewrites the Bitwig note properties from the text of the rows touched
+(always from scratch, never on top of the last result), so Bitwig itself plays them. Removing a command puts the
+property back to neutral (velocity 100, no delay, pan centre, chance 100%, no repeats, empty expression lane).
 
-Renoise's other letters (`U D G I O S B E V T N L W J X` and `Z`, with the global `ZT ZL ZK ZG ZB ZD`) have nothing
-in a Bitwig clip to change: typing one names the command in the status line and writes nothing. Coming from 0.2.0:
-delay was `D`, now `Q` in ticks; velocity was `V`, now `M` on Renoise's 00-FF scale.
+| Fx | Range | In Sync (Bitwig plays) | Tracker player (Enter, Free) |
+|---|---|---|---|
+| `Axy` | x, y `0`-`F` | arpeggio: transpose expression steps 0, +x, +y, one per tick | a new note per tick |
+| `C0y` | y `1`-`F` | cut: the note ends after y ticks (12 ticks = one row) | yes |
+| `Cxy` | x `1`-`F` | gain expression drops to x/15 after y ticks | velocity of the rest |
+| `Mxx` | `00`-`FF` | velocity = xx / 2 | yes |
+| `Pxx` | `00`-`FF` | note pan: `00` left, `80` centre, `FF` right | no |
+| `Qxx` | `00`-`0B` | the note starts xx ticks late | yes |
+| `Rxy` | y `1`-`B` | Bitwig note repeats, one every y ticks; x fades them (`1`-`7` down, `9`-`F` up) | a new note per repeat |
+| `Yxx` | `01`-`FF` | note chance (`80` = 50%) | yes (Free play; an audition always sounds) |
+| `Uxx` / `Dxx` | `00`-`FF` | pitch slide up / down, xx/16 semitone per tick, on the transpose expression; it stays where it ends | retrigger at every whole semitone |
+| `Ixx` / `Oxx` | `00`-`FF` | volume fade in / out, xx/255 per tick, on the gain expression | velocity steps |
+| `Vxy` | | vibrato, sampled on the transpose expression | no |
+| `Txy` | | tremolo, sampled on the gain expression | no |
+| `Nxy` | | auto pan, sampled on the pan expression | no |
+| `Xxx` | | text only, drawn dim | stops all pattern notes |
+| `ZTxx` | `14`-`FF` | text only, drawn dim | sets the Free tempo |
+| `G S B E L W J`, `ZL ZK ZG ZB ZD` | | text only, drawn dim; the status line says "not played in Sync" | no |
+
+Gain and pan expressions are heard on Bitwig's own instruments; most plug-ins only receive pitch. The tracker's
+player has note on / off only, so it plays pitch commands as new notes and has no pan or vibrato.
+
+Coming from 0.2.1: commands used to run once and vanish, and `R` / `A` wrote extra notes. Those notes stay as
+they are in old clips; type the command again to get the stored form.
 
 ## Mouse and toolbar
 
 - Click a cell to put the cursor on that digit; Shift+click or drag selects; the wheel scrolls rows (sideways
   swipe: tracks in the all-tracks view).
 - Toolbar: EDIT, Oct / Step / LPB fields, Follow, Sync│Free (in Free also Play, Rec and the Free tempo field), the
-  column switches Vel│Dly│Pan│Tmb│Prs│Chc│Fx of the cursor's track (Vel is always shown), `Aa` = size, `...`,
+  column switches Vel│Dly│Pan│Tmb│Prs│Chc of the cursor's track (Vel is always shown), `Aa` = size, `...`,
   `?`. Number fields take the wheel, a vertical drag or a click: left half lowers, right half raises.
 - Every control shows its name and key as a tooltip and in the hint bar at the bottom.
-- Track headers: the track's colour, name and clip name; `M` / `S` mute or solo a note column for the tracker's
-  own playback (Enter, Free play), not for Bitwig. A click on a track name selects the track.
+- Track headers: the track's colour, name and clip name; `M` / `S` are Bitwig's own track mute and solo
+  (whole track, as in the mixer); `-` / `+` remove or add an Fx column. A click on a track name selects the track.
 - Right-click, three short menus by place (keys are shown beside the items, ticks on what is on):
   - on a cell: Cut, Copy, Paste, Delete; Transpose (+1, -1, +12, -12 semitones); Insert row, Insert row in all
     columns, Delete row; Loop selected rows. A click outside the selection moves the cursor there first.
-  - on a track header: Columns of that track, Solo (all-tracks view), New clip, Clone clip.
+  - on a track header: Columns of that track, Mute track, Solo track, Add / Remove Fx column, New clip, Clone clip.
   - `...` or anywhere else, settings only: View (all tracks, centred cursor, decimal row numbers, text size,
     theme), Input (jump to next note, cut ringing notes, audition length), Scale (mode and root), Chain play,
     Key list.
@@ -195,7 +215,7 @@ marker in the row gutter, white in Sync, blue in Free.
 EDIT on when the panel opens, a new row cuts sounding notes, default rows per beat / step / octave (for clips the
 tracker has not seen yet), debug log (for bug reports).
 
-The tracker remembers each clip's rows per beat, note column layout, shown columns and column mute/solo by
+The tracker remembers each clip's rows per beat, note column layout and shown columns by
 itself (in the mod's settings, not in the project).
 
 Key remaps: lines `remap.<key>=<key>` in the mod's `settings.properties` (Bitwig key names, lower case;
@@ -233,24 +253,25 @@ In **Settings → Shortcuts → fatyzzz Tracker** (also in the Commander). They 
 - Hearing auditions has been confirmed through logs only; the listening test is still open (see Testing).
 - Enter, Free play and Cmd+Enter send notes from the tracker, 2-4 ms late; Bitwig's own playback is exact.
 - Enter moves Bitwig's playhead, and with it the play-start marker (only while Bitwig is stopped).
-- MIDI files: chance, pan, timbre and pressure are not exported or imported; muted notes are left out; tracker
-  column mute/solo is ignored (all columns are exported). From a file with several tracks only the first track
+- MIDI files: chance, pan, timbre and pressure are not exported or imported; muted notes are left out; Fx
+  commands are not exported. From a file with several tracks only the first track
   with notes is imported (the status line says how many were skipped). Notes past the clip end are skipped.
 - MIDI files live in `~/Music/fatyzzz-tracker` on every system (Windows: your Music folder, which OneDrive may move).
   To drag a pattern into Bitwig or another program, drag the exported file from Finder / Explorer; dragging out of
   the panel is not there yet.
 - The tracker clipboard lives only until Bitwig quits.
-- Rows per beat, column layout and column mute/solo are kept by this mod per clip, not in the project: on another
+- Rows per beat, column layout and shown columns are kept by this mod per clip, not in the project: on another
   computer the clip opens with the defaults. What plays never depends on them.
 - A Pan / Tmb / Prs cell shows the start of a curve drawn in the piano roll (marked `~`); typing a value there
   replaces the curve with that value.
-- Velocity tops out at `7F`; Fx commands are not stored (see Fx commands).
+- Velocity tops out at `7F`. Fx text is not undoable, and Bitwig's own clip edits (moving notes in the piano
+  roll, stretching) do not move the commands with the notes.
 - Windows / Linux: untested; the font fallback may pick a non-monospace font.
 
 ## Not there yet
 
 - Reordering patterns; dragging MIDI out of the panel; MIDI CC / automation columns.
-- Hearing only the selected tracks in one view (track solo works); an instrument column.
+- Hearing only the selected tracks in one view (use Bitwig's track solo); an instrument column.
 - Launcher clips: the playhead and Follow follow arranger clips only.
 - Clicking the clip Bitwig already has selected does not rebind the panel (select another clip first).
 
@@ -275,7 +296,7 @@ Live checks on a Polysynth track with a note clip, panel clicked:
 4. F9 (ring), F10 "until the next note", Enter through a pad: notes end; hold Z, press X, release Z, release X: nothing left sounding.
 5. Hold a note key and click the arranger, or close the panel: the note stops.
 6. Backspace clears one note (no OFF left behind); Shift+Backspace moves only the cursor column up; Option+Backspace inserts a row.
-7. Type `R34` in the Fx column of a note: 3 notes in the same column, the status line names the command, the Fx cell shows no text afterwards; Cmd+Z removes them.
+7. Type `R34` in the Fx column on a note's row: the cell keeps `0R34`, no notes are added, Bitwig's note shows 3 repeats; Backspace on the cell removes them.
 8. F8, then Space: Free play starts, Bitwig stays stopped; change the Free tempo field: the speed follows.
 9. Cmd+E twice on the same clip: two files, the status line shows the path; Cmd+I brings a file back in, one Cmd+Z undoes it.
 10. LPB 8 on one clip, switch clips, reopen the panel: the clip still has LPB 8 and the same columns.

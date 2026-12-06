@@ -392,8 +392,75 @@ final class Glue {
     return false;
   }
 
+  // ---------------- track mute / solo: Bitwig's own, so the mixer and the tracker always agree ----------------
+
+  private static bitwig.obf.ZWV mixer(Object track) { return track instanceof bitwig.obf.yzh t ? t.LYs() : null; }
+
+  static boolean trackMuted(Object track) {
+    try { var m = mixer(track); return m != null && m.Bqk().GwM().getBoolValue(); } catch (Throwable t) { log("track mute: " + t); return false; }
+  }
+
+  static boolean trackSolo(Object track) {
+    try { var m = mixer(track); return m != null && m.tWW(); } catch (Throwable t) { log("track solo: " + t); return false; }
+  }
+
+  /** Flips Bitwig's mute (solo = false) or solo of a track, as one undo step. */
+  static void toggleTrack(Object track, boolean solo) {
+    try {
+      var m = mixer(track);
+      if (m == null) return;
+      var change = new com.bitwig.flt.document.core.master.dEy();
+      if (!change.beI((com.bitwig.ramona.core.ytz) track, solo ? "Solo Track" : "Mute Track")) return;
+      try { if (solo) m.beI(false); else m.Bqk().GwM().setBoolValue(!m.Bqk().GwM().getBoolValue()); } finally { change.Gef(); }
+    } catch (Throwable t) { log("track " + (solo ? "solo: " : "mute: ") + t); }
+  }
+
+  // ---------------- Fx: the clip's command text and the note properties derived from it ----------------
+
+  /** The clip's hidden `keywords` string (saved with the project, not in undo), where the tracker keeps its Fx text. */
+  static String keywords(Object clip) {
+    try { return clip instanceof bitwig.obf.ogn c ? c.FA2() : ""; } catch (Throwable t) { log("read fx text: " + t); return ""; }
+  }
+
+  /** False when Bitwig refused; the text then lives only until the clip is reloaded. */
+  static boolean setKeywords(Object clip, String text) {
+    if (!(clip instanceof bitwig.obf.ogn c)) return false;
+    try {
+      if (text.equals(c.FA2())) return true;
+      var change = new com.bitwig.flt.document.core.master.dEy();
+      if (!change.beI((com.bitwig.ramona.core.ytz) clip, "Tracker: Fx")) { log("write fx text: Bitwig refused the undo step"); return false; }
+      try { c.Gef(text); } finally { if (!change.Gef()) log("write fx text: Bitwig refused to finish the undo step"); }
+      return true;
+    } catch (Throwable t) { log("write fx text: " + t); return false; }
+  }
+
+  private static bitwig.obf.sre laneKind(int kind) {
+    return kind == io.github.fatyzzz.tracker.core.Change.LANE_TRANSPOSE ? bitwig.obf.sre.Gef
+        : kind == io.github.fatyzzz.tracker.core.Change.LANE_GAIN ? bitwig.obf.sre.sCA : bitwig.obf.sre.MgQ;
+  }
+
+  /** True when the note already has what a repeat or lane change asks for: derived Fx is written again after every
+   *  edit, and an undo step must only appear when something changes. */
+  private static boolean same(bitwig.obf.c1N n, io.github.fatyzzz.tracker.core.Change ch) {
+    try {
+      if (ch instanceof io.github.fatyzzz.tracker.core.Change.SetRepeat r)
+        return r.count() <= 0 ? !n.IvP() || n.neH() == 0 : n.IvP() && n.neH() == r.count() && Math.abs(n.ymo() - r.velEnd()) < 1e-6;
+      if (ch instanceof io.github.fatyzzz.tracker.core.Change.SetLane l) {
+        java.util.List<?> pts = n.EVg().Gef(laneKind(l.kind()), false) instanceof bitwig.obf.JrA j ? j.beI() : java.util.List.of();
+        if (pts.size() != l.times().size()) return false;
+        for (int i = 0; i < pts.size(); i++) {
+          bitwig.obf.g13 g = (bitwig.obf.g13) pts.get(i);
+          if (Math.abs(g.ie() - l.times().get(i)) > 1e-4 || Math.abs(g.beI() - l.values().get(i)) > 1e-4) return false;
+        }
+        return true;
+      }
+    } catch (Throwable t) { log("compare fx: " + t); }
+    return false;
+  }
+
   /** Writes extras changes ({bitwig note, Change}) as one undo step, through Bitwig's own extension-API note objects. */
   static void setNoteExtras(java.util.List<Object[]> ops, String label) {
+    ops = ops.stream().filter(o -> !same((bitwig.obf.c1N) o[0], (io.github.fatyzzz.tracker.core.Change) o[1])).toList();
     if (ops.isEmpty()) return;
     var none = com.bitwig.extension.api.project.parameter.Unit.NONE;
     var change = new com.bitwig.flt.document.core.master.dEy();
@@ -406,6 +473,20 @@ final class Glue {
           case io.github.fatyzzz.tracker.core.Change.SetTimbre c -> api.getTimbre().setValue(c.timbre(), none);
           case io.github.fatyzzz.tracker.core.Change.SetPressure c -> api.getPressure().setValue(c.pressure(), none);
           case io.github.fatyzzz.tracker.core.Change.SetChance c -> api.setChance(c.chance());
+          case io.github.fatyzzz.tracker.core.Change.SetRepeat c -> { // count 0 = Bitwig's own "no repeats"
+            bitwig.obf.c1N n = (bitwig.obf.c1N) o[0];
+            if (c.count() > 0) n.byf(true);
+            n.gNZ(Math.max(0, c.count()));
+            n.ymo(0.0); // even slices
+            n.MgQ(c.count() > 0 ? c.velEnd() : 0); // velocity ramp
+          }
+          case io.github.fatyzzz.tracker.core.Change.SetLane c -> { // the raw lane: the API's setEvents rescales the values
+            bitwig.obf.c1N n = (bitwig.obf.c1N) o[0];
+            if (n.EVg().Gef(laneKind(c.kind()), !c.times().isEmpty()) instanceof bitwig.obf.aOd lane) {
+              lane.qVz();
+              for (int i = 0; i < c.times().size(); i++) lane.beI(c.times().get(i), c.values().get(i));
+            }
+          }
           case io.github.fatyzzz.tracker.core.Change.SetMute c -> api.setIsMuted(c.mute());
           default -> { }
         }

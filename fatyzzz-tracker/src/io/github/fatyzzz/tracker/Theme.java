@@ -23,6 +23,8 @@ final class Theme {
       unfocused, mute, solo;
   int mutedText; // notes and values of a muted column or note: quiet but readable
   int ch; // the note's MIDI channel column: a dimmed note colour, it rarely matters
+  int cursorRow; // washed over the cursor's row, cursorRowMix strong
+  double cursorRowMix = 0.08;
 
   private Theme(int... c) {
     int i = 0;
@@ -35,6 +37,7 @@ final class Theme {
     unfocused = c[i++]; mute = c[i++]; solo = c[i];
     mutedText = mix(bg, text, 0.4);
     ch = mix(bg, note, 0.7);
+    cursorRow = band;
   }
 
   private static int[] bitwigDefaults() {
@@ -46,12 +49,20 @@ final class Theme {
         0x2b2b2b, 0xd0d0d0, 0x808080, 0x7a7a7a, 0xfc8714, 0xe5c700};
   }
 
-  static final Theme RENOISE = new Theme(
-      0x161616, 0x202022, 0x2c2c30, 0x0e0e0e, 0x6a6a70, 0xc8c8c8, 0xffffff, 0x3c3c42, 0x48484e,
-      0xf0f0f0, 0x78d278, 0x64b4ff, 0xf07882, 0xa0b4c8, 0xffd25a, 0xc08cff, 0xffb43c, 0xff6464,
-      0x5078d2, 0xffffff, 0xe04040, 0x64b4ff, 0xe0e0e0, 0xffffff,
-      0x1c1c1e, 0x0a0a0a, 0x222226, 0x30303a, 0xd0d0d0, 0x8a8a90, 0x8a8a8c, 0x3a3a40, 0xc8c8c8, 0x141414, 0x0c0c0c,
-      0x101010, 0xc8c8c8, 0x7a7a80, 0x5a5a60, 0xe05050, 0xe0c040);
+  /** Renoise's classic Default.xrnc: near-black, a lighter band on every beat, an orange cursor block on an orange-washed row. */
+  static final Theme RENOISE = renoise();
+
+  private static Theme renoise() {
+    Theme t = new Theme(
+        0x141414, 0x222222, 0x2c2c2c, 0x0c0c0c, 0x808080, 0xd8d8d8, 0xffffff, 0x3a3a3a, 0x4c4c4c,
+        0xdcdcdc, 0x9ac27a, 0xb8b04a, 0x6fa8d0, 0xa0b4c8, 0xd9a05a, 0xb090d8, 0xc8c8c8, 0xff7a50,
+        0xf0692c, 0x141414, 0xe04040, 0x64b4ff, 0xf0692c, 0xffffff,
+        0x2a2a2a, 0x080808, 0x1a1a1a, 0x242424, 0xe6e6e6, 0x8a8a8a, 0xd0d0d0, 0x3c3c3c, 0xd0d0d0, 0x101010, 0x0c0c0c,
+        0x1a1a1a, 0xd0d0d0, 0x808080, 0x6a6a6a, 0xf0692c, 0xe0c040);
+    t.cursorRow = t.accent;
+    t.cursorRowMix = 0.3;
+    return t;
+  }
   static final Theme BUZZ = new Theme(
       0xdad6c9, 0xcfcbbd, 0xc2bdac, 0xb4b0a2, 0x6a6964, 0x504c40, 0x101010, 0xa8a492, 0x9a9684,
       0x101010, 0x2a6a2a, 0x2a4a8a, 0x8a2a3a, 0x505a6a, 0x8a5a10, 0x6a3a9a, 0x7a4a00, 0x8a1a1a,

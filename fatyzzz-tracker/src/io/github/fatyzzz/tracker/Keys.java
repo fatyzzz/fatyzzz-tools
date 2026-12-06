@@ -26,6 +26,37 @@ final class Keys {
   static final int SHIFT = 1, CTRL = 2, CMD = 4, ALT = 8;
 
   private static Block clipboard;
+  private static String[][] fxClipboard; // Fx text copied with (or without) the notes: [row][Fx column]
+
+  /** The note-column part of a selection, null when it covers Fx columns only. */
+  private static Selection notePart(Lane l, Selection t) {
+    int last = l.columns() - 1;
+    if (t.c0() > last) return null;
+    return t.c1() <= last ? t : new Selection(t.r0(), t.c0(), t.sub0(), t.r1(), last, Selection.SUBS - 1);
+  }
+
+  /** {first, last} Fx column of a selection, null without one. */
+  private static int[] fxPart(Lane l, Selection t) {
+    int n = l.columns();
+    return t.c1() < n ? null : new int[] {Math.max(t.c0(), n) - n, Math.min(t.c1(), l.allCols() - 1) - n};
+  }
+
+  private static boolean editing(State s) {
+    if (!s.edit) s.status = State.EDIT_OFF;
+    return s.edit;
+  }
+
+  /** Clears the notes and the Fx text a selection covers. */
+  private static void delete(State s, Selection t, String label) {
+    if (!editing(s)) return;
+    Lane l = s.L();
+    int[] fp = fxPart(l, t);
+    Selection np = notePart(l, t);
+    String err = "";
+    if (fp != null) { s.fx(l.clearFx(t.r0(), t.r1(), fp[0], fp[1])); err = s.status; }
+    if (np != null) s.apply(BlockEdits.delete(s.L().pat, np), label);
+    if (!err.isEmpty()) s.status = err;
+  }
 
   /** A note being recorded, by the key that typed it: its key-up sets the end. */
   private record Rec(Object clip, int row, int col) {}
@@ -96,8 +127,16 @@ final class Keys {
   static void clear(State s) {
     Lane l = s.L();
     Selection sel = s.selection();
-    if (sel != null) { s.apply(BlockEdits.delete(l.pat, sel), "clear selection"); return; }
-    if (l.field(s.sub) == Lane.Field.FX) { s.status = "an Fx command is applied once: " + CMD_NAME + "+Z undoes it"; return; }
+    if (sel != null) { delete(s, sel, "clear selection"); return; }
+    if (l.isFx(s.col)) { // the command goes, and its notes go back to neutral
+      int k = s.col - l.columns();
+      if (l.fxAt(s.row, k) == null) { s.status = "nothing to clear here"; return; }
+      if (!editing(s)) return;
+      s.fx(l.setFx(s.row, k, null));
+      s.sub = 0;
+      advance(s);
+      return;
+    }
     if (l.field(s.sub) == Lane.Field.CH) { setField(s, l, Lane.Field.CH, 1, "clear ch"); return; }
     if (s.sub > 0) { // the value under the cursor goes back to its default, the note stays
       int sub = l.selSub(s.sub);
@@ -110,33 +149,65 @@ final class Keys {
   }
 
   static void deleteRow(State s, int col) {
-    s.apply(Edits.deleteRow(s.L().pat, s.row, col), "delete row");
+    if (!editing(s)) return;
+    shiftRow(s, col, -1, Edits.deleteRow(s.L().pat, s.row, col), "delete row");
     if (s.status.isEmpty()) s.status = "row removed" + (col < 0 ? " in all columns" : "") + " (" + CMD_NAME + "+Z undoes)";
   }
 
   // copy / cut / paste: the keys and the right-click menu run these
 
+  /** Rows below move down (by = 1) or up (by = -1): the notes of a note column, the text of an Fx column, or both for
+   *  col < 0. The Fx text moves first, so the notes follow it where it now is. */
+  private static void shiftRow(State s, int col, int by, List<Change> noteChanges, String label) {
+    Lane l = s.L();
+    boolean fxCol = col >= 0 && l.isFx(col);
+    int row = s.row;
+    String reset = col < 0 || fxCol ? l.shiftFx(row, by, fxCol ? col - l.columns() : -1) : "";
+    if (!fxCol) s.apply(noteChanges, label);
+    String err = s.status;
+    if (!reset.isEmpty()) s.fx(s.L().follow(row, s.L().pat.rows() - 1, reset));
+    if (!err.isEmpty()) s.status = err;
+  }
+
   static void copy(State s) {
-    clipboard = BlockEdits.copy(s.L().pat, s.target());
-    s.status = "copied " + clipboard.rows() + (clipboard.rows() == 1 ? " row" : " rows") + " x " + clipboard.cols() + (clipboard.cols() == 1 ? " column" : " columns");
+    Lane l = s.L();
+    Selection t = s.target(), np = notePart(l, t);
+    int[] fp = fxPart(l, t);
+    clipboard = np == null ? null : BlockEdits.copy(l.pat, np);
+    fxClipboard = fp == null ? null : l.copyFx(t.r0(), t.r1(), fp[0], fp[1]);
+    int rows = t.r1() - t.r0() + 1, cols = (clipboard == null ? 0 : clipboard.cols()) + (fp == null ? 0 : fp[1] - fp[0] + 1);
+    s.status = "copied " + rows + (rows == 1 ? " row" : " rows") + " x " + cols + (cols == 1 ? " column" : " columns");
   }
 
   static void cut(State s) {
-    var cut = BlockEdits.cut(s.L().pat, s.target());
-    clipboard = cut.block();
-    s.apply(cut.changes(), "cut");
+    if (!editing(s)) return;
+    Selection t = s.target();
+    copy(s);
+    delete(s, t, "cut");
     s.anchorRow = -1;
   }
 
   static void paste(State s, boolean mix) {
-    if (clipboard == null) { s.status = "clipboard is empty"; return; }
+    Lane l = s.L();
+    if (clipboard == null && fxClipboard == null) { s.status = "clipboard is empty"; return; }
+    if (!editing(s)) return;
+    if (l.isFx(s.col)) { // Fx text goes where the cursor is
+      if (fxClipboard == null) s.status = "the clipboard holds notes: paste them in a note column";
+      else s.fx(l.pasteFx(s.row, s.col - l.columns(), fxClipboard, mix));
+      return;
+    }
+    if (clipboard == null) { s.status = "the clipboard holds Fx commands: paste them in an Fx column"; return; }
+    String err = "";
+    if (fxClipboard != null) { s.fx(l.pasteFx(s.row, 0, fxClipboard, mix)); err = s.status; } // copied together: the Fx text comes along, from the first Fx column
     s.apply(BlockEdits.paste(s.L().pat, s.row, s.col, clipboard, mix ? BlockEdits.PasteMode.MIX : BlockEdits.PasteMode.OVERWRITE), "paste");
+    if (!err.isEmpty()) s.status = err;
   }
 
   static void insertRow(State s, int col) {
+    if (!editing(s)) return;
     List<Change> ch = Edits.insertRow(s.L().pat, s.row, col);
-    long lost = ch.stream().filter(c -> c instanceof Change.Remove).count(); // insertRow removes only notes pushed off
-    s.apply(ch, "insert row");
+    long lost = s.L().isFx(col) ? 0 : ch.stream().filter(c -> c instanceof Change.Remove).count(); // insertRow removes only notes pushed off
+    shiftRow(s, col, 1, ch, "insert row");
     if (s.status.isEmpty() && lost > 0) s.status = lost + (lost == 1 ? " note" : " notes") + " pushed off the end";
   }
 
@@ -186,17 +257,17 @@ final class Keys {
     bind(nav, "left", ANY, "Previous digit, column or track", (s, k, sh) -> {
       Lane l = s.L();
       s.select(sh);
-      if (sh) s.col = Math.max(0, s.col - 1);
+      if (sh) { s.col = Math.max(0, s.col - 1); s.sub = Math.min(s.sub, l.lastSub(s.col)); }
       else if (s.sub > 0) s.sub--;
-      else if (s.col > 0) { s.col--; s.sub = l.lastSub(); }
-      else if (s.lanes.size() > 1 && s.lane > 0) { s.lane--; s.col = s.L().columns() - 1; s.sub = s.L().lastSub(); }
+      else if (s.col > 0) { s.col--; s.sub = l.lastSub(s.col); }
+      else if (s.lanes.size() > 1 && s.lane > 0) { s.lane--; s.col = s.L().allCols() - 1; s.sub = s.L().lastSub(s.col); }
     });
     bind(nav, "right", ANY, "Next digit, column or track", (s, k, sh) -> {
       Lane l = s.L();
       s.select(sh);
-      if (sh) s.col = Math.min(l.columns() - 1, s.col + 1);
-      else if (s.sub < l.lastSub()) s.sub++;
-      else if (s.col < l.columns() - 1) { s.col++; s.sub = 0; }
+      if (sh) { s.col = Math.min(l.allCols() - 1, s.col + 1); s.sub = Math.min(s.sub, l.lastSub(s.col)); }
+      else if (s.sub < l.lastSub(s.col)) s.sub++;
+      else if (s.col < l.allCols() - 1) { s.col++; s.sub = 0; }
       else if (s.lane < s.lanes.size() - 1) { s.lane++; s.col = 0; s.sub = 0; }
     });
     // at the first/last row a fresh press (not auto-repeat) goes on into the neighbour clip
@@ -216,9 +287,9 @@ final class Keys {
       if (s.lanes.size() > 1) { // the selection belongs to its lane
         s.anchorRow = -1;
         s.lane = Math.floorMod(s.lane + (sh ? -1 : 1), s.lanes.size());
-        s.col = Math.min(s.col, s.L().columns() - 1);
-      } else s.col = sh ? Math.max(0, s.col - 1) : Math.min(s.L().columns() - 1, s.col + 1);
-      s.sub = Math.min(s.sub, s.L().lastSub());
+        s.col = Math.min(s.col, s.L().allCols() - 1);
+      } else s.col = sh ? Math.max(0, s.col - 1) : Math.min(s.L().allCols() - 1, s.col + 1);
+      s.sub = Math.min(s.sub, s.L().lastSub(s.col));
     });
     bind(nav, "left", ALT, "Previous track", (s, k, sh) -> s.switchTrack(-1));
     bind(nav, "right", ALT, "Next track", (s, k, sh) -> s.switchTrack(1));
@@ -241,7 +312,9 @@ final class Keys {
     bind(ed, "c", CMD, "Copy", (s, k, sh) -> copy(s));
     bind(ed, "x", CMD, "Cut", (s, k, sh) -> cut(s));
     bind(ed, "v", CMD | ANY, "Paste (Shift: mix with what is there)", (s, k, sh) -> paste(s, sh));
-    bind(ed, "a", CMD, "Select the whole pattern", (s, k, sh) -> { s.anchorRow = 0; s.anchorCol = 0; s.anchorSub = 0; s.row = rows(s) - 1; s.col = s.L().columns() - 1; s.sub = 0; });
+    bind(ed, "a", CMD, "Select the whole pattern", (s, k, sh) -> { s.anchorRow = 0; s.anchorCol = 0; s.anchorSub = 0; s.row = rows(s) - 1; s.col = s.L().allCols() - 1; s.sub = 0; });
+    bind(ed, "=", CMD | ALT, "Add an Fx column to the track", (s, k, sh) -> fxColumns(s, s.lane, 1));
+    bind(ed, "-", CMD | ALT, "Remove the track's last Fx column", (s, k, sh) -> fxColumns(s, s.lane, -1));
     bind(ed, "l", CMD, "Interpolate velocities (first to last note of the selection)", (s, k, sh) -> {
       List<Change> ch = BlockEdits.interpolateVelocity(s.L().pat, s.target());
       if (ch.isEmpty()) s.status = "interpolate needs 3 or more notes in a selected column";
@@ -392,7 +465,7 @@ final class Keys {
         out.add(new String[] {b.group(), "Z X C V B N M, Q W E R T Y U", "Notes: two piano rows"});
         out.add(new String[] {b.group(), "Shift+note key", "Chord in the scale (no scale: the note goes in the next column)"});
         out.add(new String[] {b.group(), "0-9 A-F", "Two hex digits in Vel / Dly / Pan / ... (Vel 00-7F)"});
-        out.add(new String[] {b.group(), String.join(" ", FxCommand.LETTERS.split("")), "Fx column, as in Renoise: letter, then two hex digits (0A37 or A37); runs once, on the row's note"});
+        out.add(new String[] {b.group(), String.join(" ", FxCommand.LETTERS.split("")), "Fx column, as in Renoise: letter, then two hex digits (0A37 or A37); it stays in its row and the row's notes follow it"});
       }
     }
     return out;
@@ -411,9 +484,9 @@ final class Keys {
     }
     repeating = repeat;
     Lane l = s.L();
-    Lane.Field f = l.field(s.sub);
+    Lane.Field f = l.fieldAt(s.col, s.sub);
     // a half-typed value: the next digit in its cell finishes it, any other key enters it as it shows
-    Lane.Pending p = f != null && !cmd && !alt && k.length() == 1 && l.locate(s.sub)[1] > 0 ? l.pendingAt(s.row, s.col, f) : null;
+    Lane.Pending p = f != null && !cmd && !alt && k.length() == 1 && (f == Lane.Field.FX ? s.sub : l.locate(s.sub)[1]) > 0 ? l.pendingAt(s.row, s.col, f) : null;
     boolean typing = f != null && !cmd && !alt && k.length() == 1 && (hex(k.charAt(0)) >= 0 || f == Lane.Field.FX && Character.isLetter(k.charAt(0)));
     Bind b = typing ? null : find(k, shift, alt, cmd);
     if (b == null && (cmd || alt || k.length() != 1)) { // everything else with Cmd/Ctrl/Option (undo, save...) stays Bitwig's
@@ -424,14 +497,14 @@ final class Keys {
     Lane.pending = null;
     if (open != null && p == null) commit(s, open);
     l = s.L();
-    f = l.field(s.sub);
+    f = l.fieldAt(s.col, s.sub);
     if (b != null) {
       if (!(b.once() && repeat)) b.act().run(s, k, shift);
       return true;
     }
     char c = k.charAt(0);
-    if (s.sub == 0) return note(s, k, c, shift, repeat);
     if (f == Lane.Field.FX) return fx(s, l, c, p);
+    if (s.sub == 0) return note(s, k, c, shift, repeat);
     if (shift) return true;
     return value(s, l, f, c, p);
   }
@@ -482,44 +555,63 @@ final class Keys {
     return true;
   }
 
-  /** Fx, typed as in Renoise ("0A37", the 0 optional): the command runs once, on the last digit, and nothing of it is
-   *  kept but its notes. */
+  /** Adds (by = 1) or removes (by = -1) an Fx column of a lane's track; the header's + and - and the menu run this too. */
+  static void fxColumns(State s, int lane, int by) {
+    if (lane < 0 || lane >= s.lanes.size() || !editing(s)) return;
+    Lane l = s.lanes.get(lane);
+    int n = l.fxCols() + by;
+    s.fx(l.setFxCols(n));
+    if (s.status.isEmpty()) s.status = s.lanes.get(lane).fxCols() + (s.lanes.get(lane).fxCols() == 1 ? " Fx column" : " Fx columns") + " on " + l.name;
+  }
+
+  /** Stores a typed command in the cursor's Fx cell; the row's notes follow it. */
+  private static void writeFx(State s, Lane l, String text) {
+    FxCommand fc = FxCommand.parse(text);
+    if (fc == null) { s.status = text + ": not a command"; return; }
+    int row = s.row;
+    s.fx(l.setFx(row, s.col - l.columns(), text));
+    if (s.status.isEmpty()) s.status = Fx.explain(fc);
+    Glue.debug("fx " + fc + " row " + row + " col " + s.col + ": " + s.status);
+  }
+
+  /** An Fx cell, typed as in Renoise ("0A37", the 0 optional; "ZT80" for the global ones). The command is stored on its
+   *  last digit and stays in its row; a digit typed on a stored command's digit changes just that digit. */
   private static boolean fx(State s, Lane l, char c, Lane.Pending p) {
-    int at = l.locate(s.sub)[1];
+    int at = s.sub;
     char u = Character.toUpperCase(c);
     if (!s.edit) { s.status = State.EDIT_OFF; return true; }
-    if (l.pat.cell(s.row, s.col).key() < 0) { s.status = "no note on this row: an Fx command changes the row's note, it is not stored"; return true; }
-    if (p == null) { s.sub -= at; at = 0; } // nothing typed yet: the command starts at the cell's first place, wherever a click left the cursor
+    if (l.clip == null) { s.status = "nothing to write to: click a note clip first"; return true; }
+    FxCommand cur = l.fxAt(s.row, s.col - l.columns());
+    if (p == null && cur != null && at >= 2 && hex(c) >= 0) {
+      String t = cur.toString();
+      writeFx(s, l, t.substring(0, at) + u + t.substring(at + 1));
+      if (at == 2) s.sub = 3; else advance(s);
+      return true;
+    }
+    if (p == null) { s.sub = 0; at = 0; } // nothing typed yet: the command starts at the cell's first place, wherever a click left the cursor
     Lane.pending = p; // a refused key leaves what is typed
     if (at == 0) { // Renoise's leading 0: typed or not, the letter goes in the second place
-      Lane.pending = p = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, "0...");
-      s.sub++;
-      if (u == '0') return true;
+      Lane.pending = p = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, u == 'Z' ? "Z..." : "0...");
+      s.sub = 1;
+      if (u == 'Z') s.status = FxCommand.usage('Z');
+      if (u == '0' || u == 'Z') return true;
       at = 1;
     }
     if (at == 1) {
-      String letters = String.join(" ", FxCommand.LETTERS.split("")), other = FxCommand.renoise(u);
-      if (FxCommand.LETTERS.indexOf(u) < 0) {
-        s.status = other == null ? "Fx command letters: " + letters
-            : "0" + u + "xx (Renoise: " + other + ") cannot be written into a Bitwig clip yet; works: " + letters;
-        return true;
-      }
-      Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, "0" + u + "..");
-      s.status = FxCommand.usage(u);
-      s.sub++;
+      boolean z = p.text().charAt(0) == 'Z';
+      String letters = z ? FxCommand.Z_SUBS : FxCommand.LETTERS.replace("Z", "");
+      if (letters.indexOf(u) < 0) { s.status = (z ? "after Z: " : "Fx command letters: ") + String.join(" ", letters.split("")); return true; }
+      Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, p.text().substring(0, 1) + u + "..");
+      s.status = FxCommand.usage(z ? 'Z' : u);
+      s.sub = 2;
       return true;
     }
     if (hex(c) < 0) { s.status = "two hex digits (0-9, A-F) after the letter"; return true; }
     String t = p.text().substring(0, at) + u + p.text().substring(at + 1);
-    if (at < 3) { Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, t); s.status = FxCommand.usage(t.charAt(1)); s.sub++; return true; }
+    if (at < 3) { Lane.pending = new Lane.Pending(l.clip, s.row, s.col, Lane.Field.FX, t); s.status = FxCommand.usage(t.charAt(0) == 'Z' ? 'Z' : t.charAt(1)); s.sub++; return true; }
     Lane.pending = null;
-    s.sub -= 3;
-    FxCommand fc = FxCommand.parse(t);
-    if (fc == null) { s.status = t + ": not a command"; return true; }
-    Placed done = Fx.apply(l.pat, s.row, s.col, fc, Fx.TICKS_PER_ROW);
-    s.apply(done, "fx " + t);
-    if (s.status.isEmpty()) s.status = Fx.explain(fc, done);
-    Glue.debug("fx " + fc + " row " + s.row + " col " + s.col + ": " + s.status);
+    s.sub = 0;
+    writeFx(s, l, t);
     advance(s);
     return true;
   }

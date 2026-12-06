@@ -171,8 +171,15 @@ final class TrackerGrid extends dwF {
     Lane l = s.L();
     dMt cols = m.sCA("Columns");
     for (Lane.Field f : Lane.Field.values())
-      if (f != Lane.Field.VEL) check(cols, f.label, null, l.view.shown.contains(f), () -> Painter.toggleField(s, l, f));
-    if (s.lanes.size() > 1 && l.track != null) check(m, "Solo", null, s.soloTracks.contains(l.track), () -> s.toggleSoloTrack(lane));
+      if (f != Lane.Field.VEL && f != Lane.Field.FX) check(cols, f.label, null, l.view.shown.contains(f), () -> Painter.toggleField(s, l, f));
+    if (l.track != null) {
+      check(m, "Mute track", null, Glue.trackMuted(l.track), () -> Glue.toggleTrack(l.track, false));
+      check(m, "Solo track", null, Glue.trackSolo(l.track), () -> Glue.toggleTrack(l.track, true));
+    }
+    if (l.prClip != null) {
+      item(m, "Add Fx column", "Cmd+Alt+=", () -> Keys.fxColumns(s, lane, 1));
+      if (l.fxCols() > 1) item(m, "Remove last Fx column", "Cmd+Alt+-", () -> Keys.fxColumns(s, lane, -1));
+    }
     m.fpX();
     item(m, "New clip", "cmd+alt+b", s::newClip);
     item(m, "Clone clip", "cmd+alt+k", s::cloneClip);
@@ -349,7 +356,7 @@ final class TrackerGrid extends dwF {
             if (n == 0) return;
             wheelSide -= n;
             // + n: content follows the fingers like the rest of macOS (natural scrolling); - n felt reversed
-            if (s.lanes.size() < 2) s.col = Math.max(0, Math.min(s.L().columns() - 1, s.col + n)); // the view follows the cursor
+            if (s.lanes.size() < 2) { s.col = Math.max(0, Math.min(s.L().allCols() - 1, s.col + n)); s.sub = Math.min(s.sub, s.L().lastSub(s.col)); } // the view follows the cursor
             else s.lane = Math.max(0, Math.min(s.lanes.size() - 1, s.lane + n));
             s.anchorRow = -1;
             Painter.clampCursor(s);

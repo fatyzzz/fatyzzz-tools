@@ -9,6 +9,9 @@ import io.github.fatyzzz.tracker.core.Audition;
 import io.github.fatyzzz.tracker.core.Change;
 import io.github.fatyzzz.tracker.core.ColumnHints;
 import io.github.fatyzzz.tracker.core.Edits;
+import io.github.fatyzzz.tracker.core.Fx;
+import io.github.fatyzzz.tracker.core.FxCommand;
+import io.github.fatyzzz.tracker.core.FxStore;
 import io.github.fatyzzz.tracker.core.TNoteX;
 import io.github.fatyzzz.tracker.core.Pattern;
 import io.github.fatyzzz.tracker.core.Selection;
@@ -24,7 +27,6 @@ import java.util.WeakHashMap;
 final class Lane {
   /** Per-clip view state, kept by the mod (Bitwig cannot store it) in the settings store; losing it never changes what plays. */
   static final class View {
-    final Set<Integer> muted = new HashSet<>(), solo = new HashSet<>();
     final java.util.EnumSet<Field> shown = java.util.EnumSet.of(Field.VEL, Field.DLY);
     final ColumnHints hints = new ColumnHints();
     int lpb; // 0 = the default from Options
@@ -35,7 +37,9 @@ final class Lane {
   /** Two-hex-digit sub-columns after the note; VEL is always shown. CH is the MIDI channel, shown 01-10 (Renoise's
    *  instrument place). */
   enum Field {
-    CH("Ch"), VEL("Vel"), DLY("Dly"), PAN("Pan"), TMB("Tmb"), PRS("Prs"), CHC("Chc"), FX("Fx");
+    CH("Ch"), VEL("Vel"), DLY("Dly"), PAN("Pan"), TMB("Tmb"), PRS("Prs"), CHC("Chc"),
+    /** Not a note sub-column: the track's Fx columns (after the note columns) use it for what is being typed. */
+    FX("Fx");
     final String label;
     Field(String label) { this.label = label; }
     /** Characters it takes: two hex digits, or Renoise's "0Lxx" (0, letter, two hex digits) for FX. */
@@ -102,8 +106,6 @@ final class Lane {
         switch (k) {
           case "lpb" -> v.lpb = Math.max(0, Math.min(32, Integer.parseInt(val)));
           case "show" -> { v.shown.clear(); for (String f : val.split(",")) if (!f.isEmpty()) v.shown.add(Field.valueOf(f)); }
-          case "mute" -> { for (String c : val.split(",")) if (!c.isEmpty()) v.muted.add(Integer.parseInt(c)); }
-          case "solo" -> { for (String c : val.split(",")) if (!c.isEmpty()) v.solo.add(Integer.parseInt(c)); }
           case "cols" -> {
             for (String h : val.split(",")) {
               String[] a = h.split(":");
@@ -115,19 +117,16 @@ final class Lane {
       } catch (RuntimeException e) { Glue.log("view of " + id + ": bad " + k + " ignored"); }
     }
     v.shown.add(Field.VEL);
+    v.shown.remove(Field.FX); // Fx columns belong to the track now, right of its note columns
     return v;
   }
 
   // shortcut: one settings line per clip ever opened, with one entry per note; prune old clips if the file grows too big
-  /** Stores this clip's view state when it changed: LPB, shown fields, mute/solo and the column of every note. */
+  /** Stores this clip's view state when it changed: LPB, shown fields and the column of every note. */
   void save() {
     if (view.id == null || prClip == null || offset != 0) return;
     StringBuilder b = new StringBuilder("lpb=").append(view.lpb).append(";show=");
     for (Field f : view.shown) b.append(f.name()).append(',');
-    b.append(";mute=");
-    for (int c : view.muted) b.append(c).append(',');
-    b.append(";solo=");
-    for (int c : view.solo) b.append(c).append(',');
     b.append(";cols=");
     for (TNote n : pat.notesInRows(0, pat.rows())) {
       int c = hints.get(n.key(), n.start(), n.channel());
@@ -149,6 +148,7 @@ final class Lane {
 
   void readNotes() {
     prClip = clip == null ? null : Glue.pianoRollClip(clip);
+    fx = clip == null ? new FxStore() : FxStore.parse(Glue.keywords(clip));
     notes = prClip == null ? List.of() : prClip.notesBetween(-1e6, 1e6);
     if (offset > 0) notes = notes.stream().filter(n -> n.start() >= offset - 1e-9).toList();
   }
@@ -196,6 +196,122 @@ final class Lane {
   boolean endsOffGrid(int r, int c) { return r >= 0 && r < offGrid.length && c >= 0 && c < offGrid[r].length && offGrid[r][c]; }
 
   int columns() { return pat.columns() + 1; } // one spare column for a new note
+
+  // ---------------- Fx columns: per track, right of the note columns; cursor columns columns()..allCols()-1 ----------------
+
+  /** The clip's Fx text, read from its keywords with the notes. The source of truth for Fx: the notes follow it. */
+  FxStore fx = new FxStore();
+  static final int FX_CHARS = 4; // "0A37"
+
+  int fxCols() { return fx.cols(); }
+  int allCols() { return columns() + fxCols(); }
+  boolean isFx(int col) { return col >= columns(); }
+  /** Last cursor sub-column of a column. */
+  int lastSub(int col) { return isFx(col) ? FX_CHARS - 1 : lastSub(); }
+  /** Width of a cursor column in characters, its gap included. */
+  int colChars(int col) { return isFx(col) ? FX_CHARS + 1 : colChars(); }
+  /** Character offset of a cursor column from the lane's first note column. */
+  int colX(int col) { return isFx(col) ? columns() * colChars() + (col - columns()) * (FX_CHARS + 1) : col * colChars(); }
+  /** Cursor column at a character offset from the lane's first note column (past the end: the last). */
+  int colAt(int ch) {
+    int notes = columns() * colChars();
+    return ch < notes ? Math.max(0, ch / colChars()) : Math.min(allCols() - 1, columns() + (ch - notes) / (FX_CHARS + 1));
+  }
+
+  /** Content beat of a row: what Fx text is stored by, so it survives an LPB change. */
+  double rowBeat(int r) { return pat.rowStart(r) + offset; }
+
+  List<FxCommand> rowFx(int r) { return fx.isEmpty() ? List.of() : fx.at(rowBeat(r)); }
+
+  /** Stored command of Fx column k on a row, null when empty. */
+  FxCommand fxAt(int r, int k) { return FxCommand.parse(fx.get(rowBeat(r), k)); }
+
+  /** Text of Fx column k on a row: what is being typed there, else the stored command, else "....". */
+  String fxText(int r, int k) {
+    Pending p = pendingAt(r, columns() + k, Field.FX);
+    if (p != null) return p.text();
+    String t = fx.get(rowBeat(r), k);
+    return t == null ? "...." : t;
+  }
+
+  /** Writes the Fx text into the clip. */
+  String saveFx() {
+    if (clip == null) return "nothing to write to: click a note clip first";
+    return Glue.setKeywords(clip, fx.write(Glue.keywords(clip))) ? "" : "Fx text could not be stored in the clip";
+  }
+
+  /** Sets (text) or clears (null) the command of Fx column k on a row, stores it and makes the notes follow. */
+  String setFx(int r, int k, String text) {
+    if (clip == null || prClip == null) return "nothing to write to: click a note clip first";
+    String old = fx.set(rowBeat(r), k, text);
+    String err = saveFx();
+    FxCommand was = FxCommand.parse(old);
+    return err.isEmpty() ? follow(r, r, was == null ? "" : String.valueOf(Fx.resetLetter(was))) : err;
+  }
+
+  /** Makes the notes of rows [from, to] match the Fx text (Fx.derive); reset = letters of commands just removed. */
+  String follow(int from, int to, String reset) {
+    if (prClip == null || fx.isEmpty() && reset.isEmpty()) return "";
+    return apply(Fx.derive(pat, this::rowFx, from, to, reset), null, "Fx");
+  }
+
+  /** The text of rows r0..r1 in Fx columns k0..k1, [row][column], null = empty. */
+  String[][] copyFx(int r0, int r1, int k0, int k1) {
+    String[][] b = new String[r1 - r0 + 1][k1 - k0 + 1];
+    for (int r = r0; r <= r1; r++) for (int k = k0; k <= k1; k++) b[r - r0][k - k0] = fx.get(rowBeat(r), k);
+    return b;
+  }
+
+  String clearFx(int r0, int r1, int k0, int k1) {
+    StringBuilder reset = new StringBuilder();
+    for (int r = r0; r <= Math.min(r1, pat.rows() - 1); r++)
+      for (int k = k0; k <= k1; k++) { FxCommand old = FxCommand.parse(fx.set(rowBeat(r), k, null)); if (old != null) reset.append(Fx.resetLetter(old)); }
+    return reset.length() == 0 ? "" : stored(r0, r1, reset.toString());
+  }
+
+  /** mix: only into empty places, and empty places of the block change nothing. */
+  String pasteFx(int row, int k, String[][] b, boolean mix) {
+    StringBuilder reset = new StringBuilder();
+    for (int i = 0; i < b.length && row + i < pat.rows(); i++)
+      for (int j = 0; j < b[i].length && k + j < fxCols(); j++) {
+        if (mix && (b[i][j] == null || fx.get(rowBeat(row + i), k + j) != null)) continue;
+        FxCommand old = FxCommand.parse(fx.set(rowBeat(row + i), k + j, b[i][j]));
+        if (old != null) reset.append(Fx.resetLetter(old));
+      }
+    return stored(row, row + b.length - 1, reset.toString());
+  }
+
+  private String stored(int from, int to, String reset) {
+    String err = saveFx();
+    return err.isEmpty() ? follow(from, to, reset) : err;
+  }
+
+  /** Inserts (by = 1) or removes (by = -1) a row of Fx text at `row` in Fx column k (-1: all) and stores it. Returns
+   *  the reset letters for follow(): every command from that row on may have left its notes. */
+  String shiftFx(int row, int by, int k) {
+    StringBuilder reset = new StringBuilder();
+    for (int r = row; r < pat.rows(); r++)
+      for (int c = 0; c < fxCols(); c++) { FxCommand old = k < 0 || c == k ? fxAt(r, c) : null; if (old != null) reset.append(Fx.resetLetter(old)); }
+    if (reset.length() == 0) return "";
+    fx.shift(rowBeat(row), by * pat.rowBeats(), rowBeat(pat.rows()), k);
+    saveFx();
+    return reset.toString();
+  }
+
+  /** Field under the cursor: FX in an Fx column, null on a note. */
+  Field fieldAt(int col, int sub) { return isFx(col) ? Field.FX : field(sub); }
+
+  /** Adds or removes the track's last Fx column (1..FxStore.MAX_COLS); a removed column takes its commands with it. */
+  String setFxCols(int n) {
+    if (clip == null) return "nothing to write to: click a note clip first";
+    n = Math.max(1, Math.min(FxStore.MAX_COLS, n));
+    if (n == fx.cols()) return n == 1 ? "a track keeps one Fx column" : "no more than " + FxStore.MAX_COLS + " Fx columns";
+    StringBuilder gone = new StringBuilder();
+    for (int r = 0; r < pat.rows(); r++) for (int k = n; k < fx.cols(); k++) { FxCommand c = fxAt(r, k); if (c != null) gone.append(Fx.resetLetter(c)); }
+    fx.setCols(n);
+    String err = saveFx();
+    return err.isEmpty() ? follow(0, pat.rows() - 1, gone.toString()) : err;
+  }
 
   private final java.util.EnumSet<Field> fieldsOf = java.util.EnumSet.noneOf(Field.class);
   private List<Field> fieldsList = List.of();
@@ -254,8 +370,7 @@ final class Lane {
     return lastSub();
   }
 
-  /** A value or Fx command being typed: shown in its cell and applied once, on its last digit. No Fx text is kept after
-   *  that: a clip cannot store it, and kept text drifts from the notes on every insert, delete or paste. */
+  /** A value or Fx command being typed: shown in its cell and written on its last digit (col: the cursor column). */
   record Pending(Object clip, int row, int col, Field field, String text) {}
   static Pending pending;
 
@@ -263,8 +378,6 @@ final class Lane {
     Pending p = pending;
     return p != null && clip != null && p.clip() == clip && p.row() == r && p.col() == c && p.field() == f ? p : null;
   }
-
-  String fxText(int r, int c) { Pending p = pendingAt(r, c, Field.FX); return p == null ? "...." : p.text(); }
 
   /** A field's hex value at a cell, -1 = empty. */
   int value(Field f, int r, int c) {
@@ -298,8 +411,6 @@ final class Lane {
     };
   }
 
-  boolean[] mask() { return Audition.muteMask(columns(), view.muted, view.solo); }
-
   // shortcut: without a clip, audition goes to the track of the last clip that had a player, until Glue can give the
   // selected track's player
   private static ISb lastPlayer;
@@ -330,6 +441,8 @@ final class Lane {
           case Change.SetPressure x -> { extra.add(new Object[] {snap.get(x.noteId()).bitwigNote(), ch}); continue; }
           case Change.SetChance x -> { extra.add(new Object[] {snap.get(x.noteId()).bitwigNote(), ch}); continue; }
           case Change.SetMute x -> { extra.add(new Object[] {snap.get(x.noteId()).bitwigNote(), ch}); continue; }
+          case Change.SetRepeat x -> { extra.add(new Object[] {snap.get(x.noteId()).bitwigNote(), ch}); continue; }
+          case Change.SetLane x -> { extra.add(new Object[] {snap.get(x.noteId()).bitwigNote(), ch}); continue; }
           default -> { }
         }
         noteEdits = true;

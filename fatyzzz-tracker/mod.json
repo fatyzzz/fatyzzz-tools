@@ -4,7 +4,7 @@
     "id": "fatyzzz-tracker",
     "name": "Piano Roll: fatyzzz Tracker",
     "area": "Piano Roll",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "author": "fatyzzz",
     "description": "A panel that shows the clip you have open as a tracker: rows going down, one note per row, typed with the computer keyboard like a piano. It edits the clip's real notes, so everything stays in Bitwig and every edit is one Undo step. Enter plays the row under the cursor through the track's own instrument, even with Bitwig stopped, then moves down; Shift+Enter plays the row on every track. Free mode loops the pattern on its own clock and tempo, Sync mode follows Bitwig. Copy, paste, transpose, a side-by-side view of all tracks and MIDI file export/import are included. Tested on Bitwig 6.1.7 and 6.1.10 for macOS; Windows and Linux are experimental.",
     "documentation": "readme"

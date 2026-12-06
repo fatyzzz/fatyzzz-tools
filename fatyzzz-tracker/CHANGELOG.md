@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+- Fx commands now stay in their row like in Renoise: visible, editable, deletable, copied and moved with the rows, and played every time. The text is kept in the clip (its hidden keywords string), so it is saved with the project and copied with the clip.
+- In Sync mode Bitwig plays the commands itself: the tracker derives the note's velocity, start, length, pan, chance, repeats and transpose / gain / pan expressions from the text after every edit. `A` and `R` no longer add notes. New native commands: `U D I O V T N` and `Cxy`; `R`'s x fades the repeats.
+- Enter and Free play honour the row's commands (`A R M Q Y C U D I O`, plus `Xxx` stop and `ZTxx` tempo).
+- Several Fx columns per track (1 to 8): `+` / `-` on the track header, the header menu, Cmd+Option+= / Cmd+Option+-.
+- Mute and solo are per whole track only and are Bitwig's own track mute / solo; the per-column buttons are gone.
+- The Renoise theme follows Renoise's default look: near-black background, beat and bar bands, orange cursor block with a darker orange cursor row.
+
 ## 0.2.1
 
 - The right-click menu is now three short ones, chosen by where you click. On a cell: Cut, Copy, Paste, Delete, Transpose (+1, -1, +12, -12), Insert row, Insert row in all columns, Delete row, Loop selected rows; a click outside the selection moves the cursor there first. On a track header: Columns, Solo, New clip, Clone clip for that track. The `...` button and anywhere else: settings only, in View, Input and Scale (mode and root in one list), plus Chain play and Key list. Items show their key in the menu's key column, are divided by separators and are ticked when on.

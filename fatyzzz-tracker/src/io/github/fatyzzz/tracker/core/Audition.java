@@ -26,13 +26,6 @@ public final class Audition {
   /** offsetBeats = start of this row relative to the first planned row. */
   public record RowPlan(int row, double offsetBeats, List<Voice> voices) {}
 
-  /** true = silent. A non-empty solo set wins: only solo columns sound. Sets may be null. */
-  public static boolean[] muteMask(int columns, Set<Integer> muted, Set<Integer> solo) {
-    boolean[] m = new boolean[Math.max(columns, 0)];
-    for (int c = 0; c < m.length; c++) m[c] = solo != null && !solo.isEmpty() ? !solo.contains(c) : muted != null && muted.contains(c);
-    return m;
-  }
-
   /** plan() minus muted columns (null mask = none, columns past the array are audible) and notes with the mute flag. */
   public static List<TNote> plan(Pattern p, int row, int count, int colOrAll, boolean[] mutedColumns) {
     List<TNote> out = new ArrayList<>();

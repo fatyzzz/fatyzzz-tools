@@ -3,6 +3,8 @@ package io.github.fatyzzz.tracker;
 import bitwig.obf.ISb;
 import bitwig.obf.OnD;
 import io.github.fatyzzz.tracker.core.Audition;
+import io.github.fatyzzz.tracker.core.Fx;
+import io.github.fatyzzz.tracker.core.FxCommand;
 import io.github.fatyzzz.tracker.core.TNote;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -110,9 +112,6 @@ final class Player {
 
   private static Object track(Lane l) { return l.track != null ? l.track : Glue.trackOf(l.clip); }
 
-  /** W7: with no soloed track every track sounds. */
-  private boolean heard(Object track) { return s.soloTracks.isEmpty() || s.soloTracks.contains(track); }
-
   /** Key up: ends what that key holds; any other key (arrows, Shift) holds nothing. */
   void release(String key) { stop(x -> x.heldBy() != null && x.heldBy().equals(key)); }
 
@@ -182,12 +181,27 @@ final class Player {
   private int playRow(Lane l, int r, int col, long t0, double beatNs, boolean pattern, long cap) {
     ISb p = null;
     int count = 0;
-    for (TNote n : Audition.plan(l.pat, r, 1, col, l.mask())) {
+    for (FxCommand c : l.rowFx(r)) { // the player's own commands: X stops what plays, ZT sets the Free tempo
+      if (c.letter() == 'X' && pattern) stop(Sound::pattern);
+      if (c.letter() == 'Z' && c.sub() == 'T' && pattern && s.free && c.param() >= 20) setFreeBpm(c.param());
+    }
+    for (TNote n : Audition.plan(l.pat, r, 1, col, null)) {
       if (pattern && Math.random() >= l.pat.extra(n.id()).chance()) continue; // chance only in playback: an audition always sounds
       if (p == null) p = l.player();
       long on = t0 + (long) (Math.max(0, n.start() - l.pat.rowStart(r)) * beatNs);
-      double len = pattern ? n.duration() : Audition.length(l.pat, n, s.length, 1);
-      if (add(p, n.channel(), n.key(), n.velocity(), on, Math.min(cap, on + Math.max(1, (long) (len * beatNs))), pattern, null)) count++;
+      // Fx of the note's rows (R, A, U, D, I, O, Cxy) become plain notes: the player has note on / off only
+      List<Fx.Voice> vs = l.fx.isEmpty() ? List.of() : Fx.voices(l.pat, n, l::rowFx);
+      boolean plain = vs.size() == 1 && vs.get(0).key() == n.key() && Math.abs(vs.get(0).velocity() - n.velocity()) < 1e-6;
+      if (vs.isEmpty() && !l.fx.isEmpty()) continue; // faded or cut to nothing
+      if (vs.isEmpty() || plain) {
+        double len = pattern ? n.duration() : Audition.length(l.pat, n, s.length, 1);
+        if (add(p, n.channel(), n.key(), n.velocity(), on, Math.min(cap, on + Math.max(1, (long) (len * beatNs))), pattern, null)) count++;
+      } else {
+        for (Fx.Voice v : vs) { // an audition of a note with Fx plays its written length, so the command is heard whole
+          long von = on + (long) (v.on() * beatNs);
+          if (von < cap && add(p, n.channel(), v.key(), v.velocity(), von, Math.min(cap, on + Math.max(von - on + 1, (long) (v.off() * beatNs))), pattern, null)) count++;
+        }
+      }
     }
     return count;
   }
@@ -201,7 +215,7 @@ final class Player {
     long now = System.nanoTime();
     Object own = track(l);
     // the cursor's lane plays from the pattern, so its muted columns and the length mode count on all tracks too
-    int n = mode == Step.ALL_TRACKS && !heard(own) ? 0 : playRow(l, s.row, mode == Step.COLUMN ? s.col : -1, now, beatNs, false, Long.MAX_VALUE);
+    int n = playRow(l, s.row, mode == Step.COLUMN ? s.col : -1, now, beatNs, false, Long.MAX_VALUE);
     if (mode == Step.ALL_TRACKS) {
       boolean asWritten = s.length == Audition.Length.NOTE || s.length == Audition.Length.UNTIL_NEXT;
       int[] others = {0};
@@ -210,7 +224,7 @@ final class Player {
         if (add(p, ch, key, vel, on, on + Math.max(1, (long) ((asWritten ? len : width) * beatNs)), false, null)) others[0]++;
       };
       int scene = Double.isNaN(from) && l.clip != null ? Glue.sceneIndex(l.clip) : -1;
-      Predicate<Object> skip = t -> t == own || !heard(t); // own: already played above, not a second time
+      Predicate<Object> skip = t -> t == own; // own: already played above, not a second time
       if (!Double.isNaN(from)) Glue.notesStarting(l.clip, from, from + width, skip, out);
       else if (scene >= 0) Glue.launcherNotesStarting(l.clip, scene, l.pat.rowStart(s.row) + l.offset - Glue.playStart(l.clip), width, skip, out);
       else s.status = "all tracks needs an arranger or launcher clip";
@@ -342,7 +356,7 @@ final class Player {
     if (late > rb * beatNs) dropped++;
     else {
       long passEnd = due + (long) ((end - beat) * beatNs); // notes end with the pass, so the loop needs no "all off"
-      for (Lane l : s.lanes) if (r < l.pat.rows() && heard(track(l))) playRow(l, r, -1, due, beatNs, true, passEnd);
+      for (Lane l : s.lanes) if (r < l.pat.rows()) playRow(l, r, -1, due, beatNs, true, passEnd);
       lateSum += late;
       lateMax = Math.max(lateMax, late);
       lateRows++;
