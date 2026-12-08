@@ -1,0 +1,277 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-tempo",
+    "name": "Audio Editor: fatyzzz Tempo",
+    "area": "Audio Editor",
+    "version": "0.1.10",
+    "author": "fatyzzz",
+    "description": "Replaces Bitwig's tempo detection for audio files, so short loops get the right whole BPM instead of a value like 136.22. Uses the file's tempo tag or name when there is one, otherwise fatyzzz Transients' onsets.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.2-Beta-1",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "fatyzzz-transients",
+      "min_version": "0.1.0"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    },
+    {
+      "id": "action-menu-composition-framework",
+      "min_version": "0.9.0-dev.4"
+    },
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "Zx.dHm": {
+      "kind": "method",
+      "owner": "Zx",
+      "name": "dHm",
+      "descriptor": "([Ljava/lang/Object;[Lcom/bitwig/flt/document/core/master/Mvh;[I[Ljava/lang/Object;)V"
+    },
+    "cDm.emA": {
+      "kind": "method",
+      "owner": "cDm",
+      "name": "emA",
+      "descriptor": "(Ljava/util/List;Ljava/io/File;LcDl;)V"
+    },
+    "DGz.dHm": {
+      "kind": "method",
+      "owner": "DGz",
+      "name": "dHm",
+      "descriptor": "(Lcom/bitwig/base/io/sLI;LWq;ZZZDDLYpp;Ljava/util/function/Consumer;)Lcom/bitwig/samplefile/irM;"
+    },
+    "DGz.dHm-2": {
+      "kind": "method",
+      "owner": "DGz",
+      "name": "dHm",
+      "descriptor": "(Lcom/bitwig/base/io/sLI;LWq;DZDDD)Lcom/bitwig/samplefile/irM;"
+    },
+    "DGz.dHm-3": {
+      "kind": "method",
+      "owner": "DGz",
+      "name": "dHm",
+      "descriptor": "(Lcom/bitwig/base/io/sLI;LWq;ZDD)Lcom/bitwig/samplefile/irM;"
+    },
+    "com.bitwig.flt.document.core.master.Phs.dHm": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/Phs",
+      "name": "dHm",
+      "descriptor": "(LWq;Ljava/io/File;)Ljava/util/concurrent/CompletionStage;"
+    },
+    "Wq.dHm": {
+      "kind": "method",
+      "owner": "Wq",
+      "name": "dHm",
+      "descriptor": "(Ljava/io/File;DDLjava/lang/Object;LWn;)Ljava/util/concurrent/CompletableFuture;"
+    },
+    "jIm.dHm": {
+      "kind": "method",
+      "owner": "jIm",
+      "name": "dHm",
+      "descriptor": "(LDGz;LkOK;DZ)LjIm;"
+    },
+    "jIm.b_": {
+      "kind": "method",
+      "owner": "jIm",
+      "name": "b_",
+      "descriptor": "(Lcom/bitwig/ramona/core/YQP;)V"
+    },
+    "com.bitwig.flt.document.core.master.Phs.dHm-2": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/Phs",
+      "name": "dHm",
+      "descriptor": "(LWq;D)V"
+    },
+    "com.bitwig.flt.document.core.master.Phs.emA": {
+      "kind": "method",
+      "owner": "com/bitwig/flt/document/core/master/Phs",
+      "name": "emA",
+      "descriptor": "(LWq;D)D"
+    },
+    "Wq.dHm-2": {
+      "kind": "method",
+      "owner": "Wq",
+      "name": "dHm",
+      "descriptor": "(Ljava/lang/String;DDD)D"
+    },
+    "com.bitwig.ramona.core.ySf.dHm": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/ySf",
+      "name": "dHm",
+      "descriptor": "(Ljava/lang/String;[Lcom/bitwig/ramona/core/Crr;)Z"
+    },
+    "com.bitwig.ramona.core.ySf.ijj": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/ySf",
+      "name": "ijj",
+      "descriptor": "()Z"
+    }
+  },
+  "hooks": [
+    {
+      "id": "tempo-group-mix",
+      "target": "Zx.dHm",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKESTATIC",
+        "target": "cDm.emA",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "mixGroup",
+        "descriptor": "(Ljava/util/List;Ljava/io/File;LcDl;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "tempo-event-prefetch",
+      "target": "DGz.dHm",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "prefetch",
+        "descriptor": "(Lcom/bitwig/base/io/sLI;LWq;)V",
+        "args": [
+          "arg0",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "tempo-event-guess",
+      "target": "DGz.dHm-2",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "eventGuess",
+        "descriptor": "(Lcom/bitwig/samplefile/irM;Lcom/bitwig/base/io/sLI;LWq;)Lcom/bitwig/samplefile/irM;",
+        "args": [
+          "arg0",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "tempo-event-name",
+      "target": "DGz.dHm",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKESTATIC",
+        "target": "DGz.dHm-3",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "eventName",
+        "descriptor": "(Lcom/bitwig/base/io/sLI;LWq;ZDD)Lcom/bitwig/samplefile/irM;",
+        "args": []
+      }
+    },
+    {
+      "id": "tempo-analysis",
+      "target": "com.bitwig.flt.document.core.master.Phs.dHm",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "Wq.dHm",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "tempoAnalysis",
+        "descriptor": "(LWq;Ljava/io/File;DDLjava/lang/Object;LWn;)Ljava/util/concurrent/CompletableFuture;",
+        "args": []
+      }
+    },
+    {
+      "id": "tempo-event-late",
+      "target": "jIm.dHm",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "created",
+        "descriptor": "(LjIm;LDGz;)LjIm;",
+        "args": [
+          "arg0"
+        ]
+      }
+    },
+    {
+      "id": "tempo-event-copy",
+      "target": "jIm.b_",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "copied",
+        "descriptor": "(LjIm;Lcom/bitwig/ramona/core/YQP;)V",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "tempo-event-late-file",
+      "target": "com.bitwig.flt.document.core.master.Phs.dHm-2",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "lateOnFile",
+        "descriptor": "(Lcom/bitwig/flt/document/core/master/Phs;)V",
+        "args": [
+          "this"
+        ]
+      }
+    },
+    {
+      "id": "tempo-name-pick",
+      "target": "com.bitwig.flt.document.core.master.Phs.emA",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "Wq.dHm-2",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "namePick",
+        "descriptor": "(LWq;Ljava/lang/String;DDD)D",
+        "args": []
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.tempo.Hooks"
+  },
+  "opens": [
+    "com.bitwig.ramona.core.ySf.dHm",
+    "com.bitwig.ramona.core.ySf.ijj"
+  ]
+}

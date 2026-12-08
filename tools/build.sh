@@ -210,6 +210,8 @@ for r in json.load(open(mj)).get("requires", []):
     print(f"variant: {i} translates to {key}" if p.returncode == 0 else
           "".join(f"VARIANT_NOTE {i}: {l.replace('PORT_PROBLEM ', '')}\n" for l in p.stderr.splitlines()).rstrip())
 PY
+  # the launcher reads <id>/variants/<key>/mod.json from the repo to show the mod as available on that build before install
+  mkdir -p "$SRC/variants/$KEY" && cp "$VOUT/mod.json" "$SRC/variants/$KEY/mod.json"
   echo "VARIANT_OK $VOUT"
 fi
 

@@ -1,0 +1,119 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-transients",
+    "name": "Audio Editor: fatyzzz Transients",
+    "area": "Audio Editor",
+    "version": "0.1.9",
+    "author": "fatyzzz",
+    "description": "Replaces Bitwig's onset detection with a tunable detector, so onset markers, slicing and audio quantize use better onsets. Tune it in the Inspector with a live preview of the onset count.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.2-Beta-1",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "inspector-composition-framework",
+      "min_version": "0.3.0-dev.2"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "inspector",
+      "consumer": "inspector-composition-framework",
+      "descriptor": "inspector-blocks.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "arr.dHm": {
+      "kind": "method",
+      "owner": "arr",
+      "name": "dHm",
+      "descriptor": "(LMlr;Ljava/util/function/Consumer;LcOY;)LcOY;"
+    },
+    "Wq.dHm": {
+      "kind": "method",
+      "owner": "Wq",
+      "name": "dHm",
+      "descriptor": "(LWp;LkGZ;)Ljava/util/concurrent/CompletableFuture;"
+    },
+    "Xv.dHm": {
+      "kind": "method",
+      "owner": "Xv",
+      "name": "dHm",
+      "descriptor": "(LWq;Ljava/io/File;Ljava/util/Map;LkGZ;)Ljava/util/concurrent/CompletableFuture;"
+    },
+    "com.bitwig.ramona.core.ySf.dHm": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/ySf",
+      "name": "dHm",
+      "descriptor": "(Ljava/lang/String;[Lcom/bitwig/ramona/core/Crr;)Z"
+    },
+    "com.bitwig.ramona.core.ySf.ijj": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/ySf",
+      "name": "ijj",
+      "descriptor": "()Z"
+    }
+  },
+  "hooks": [
+    {
+      "id": "hide-block-for-notes",
+      "target": "arr.dHm",
+      "transform": "WRAP_OBJECT_RETURN",
+      "bridge": {
+        "method": "blockBuilt",
+        "descriptor": "(LcOY;)LcOY;",
+        "args": []
+      }
+    },
+    {
+      "id": "onset-analysis",
+      "target": "Wq.dHm",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "Xv.dHm",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "onsetAnalysis",
+        "descriptor": "(LXv;LWq;Ljava/io/File;Ljava/util/Map;LkGZ;)Ljava/util/concurrent/CompletableFuture;",
+        "args": []
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.transients.Hooks"
+  },
+  "opens": [
+    "com.bitwig.ramona.core.ySf.dHm",
+    "com.bitwig.ramona.core.ySf.ijj"
+  ]
+}

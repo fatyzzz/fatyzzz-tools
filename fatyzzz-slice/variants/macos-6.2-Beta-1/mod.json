@@ -1,0 +1,286 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "fatyzzz-slice",
+    "name": "Audio Editor: fatyzzz Stretch",
+    "area": "Audio Editor",
+    "version": "0.1.9",
+    "author": "fatyzzz",
+    "description": "F-Beats: a time-stretch mode for drums and loops, picked in the Inspector under Mode > F-Beats (needs fatyzzz Engine); it follows the onsets, leaves every hit untouched and keeps the low end clean. Also makes Bitwig's Slice mode play without clicks or thumps, adds a per-slice Transient Envelope and Slice to Events with Fades, and picks the stretch mode and Slice tail of new audio by sound type.",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.2-Beta-1",
+    "platform": "macos",
+    "architecture": "universal"
+  },
+  "requires": [
+    {
+      "id": "fatyzzz-engine",
+      "min_version": "0.1.6"
+    },
+    {
+      "id": "action-menu-composition-framework",
+      "min_version": "0.9.0-dev.4"
+    },
+    {
+      "id": "notifications-framework",
+      "min_version": "0.3.0-dev.1"
+    },
+    {
+      "id": "preferences-composition-framework",
+      "min_version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ],
+  "targets": {
+    "RV.dHm": {
+      "kind": "method",
+      "owner": "RV",
+      "name": "dHm",
+      "descriptor": "(Ljava/util/List;LOmQ;LjIm;DDDI)V"
+    },
+    "jIm.dHm": {
+      "kind": "method",
+      "owner": "jIm",
+      "name": "dHm",
+      "descriptor": "(Ljava/lang/Object;DDDDDD)V"
+    },
+    "jIm.dHm-2": {
+      "kind": "method",
+      "owner": "jIm",
+      "name": "dHm",
+      "descriptor": "(LDGz;LkOK;DZ)LjIm;"
+    },
+    "jIm.b_": {
+      "kind": "method",
+      "owner": "jIm",
+      "name": "b_",
+      "descriptor": "(Lcom/bitwig/ramona/core/YQP;)V"
+    },
+    "asY.mrB": {
+      "kind": "method",
+      "owner": "asY",
+      "name": "mrB",
+      "descriptor": "()Ljava/util/List;"
+    },
+    "asY.dHm": {
+      "kind": "method",
+      "owner": "asY",
+      "name": "dHm",
+      "descriptor": "(Lddn;)V"
+    },
+    "asY.dHm-2": {
+      "kind": "method",
+      "owner": "asY",
+      "name": "dHm",
+      "descriptor": "(Lddn;Ljava/lang/String;[LkOK;)V"
+    },
+    "cVj.h_": {
+      "kind": "method",
+      "owner": "cVj",
+      "name": "h_",
+      "descriptor": "(Ljava/lang/Object;)LMlr;"
+    },
+    "cVj.x3F": {
+      "kind": "method",
+      "owner": "cVj",
+      "name": "x3F",
+      "descriptor": "(Ljava/lang/Object;)LMlr;"
+    },
+    "cVj.jb_": {
+      "kind": "method",
+      "owner": "cVj",
+      "name": "jb_",
+      "descriptor": "()LMlr;"
+    },
+    "kJN": {
+      "kind": "class",
+      "class": "kJN"
+    },
+    "com.bitwig.ramona.core.ySf.dHm": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/ySf",
+      "name": "dHm",
+      "descriptor": "(Ljava/lang/String;[Lcom/bitwig/ramona/core/Crr;)Z"
+    },
+    "com.bitwig.ramona.core.ySf.ijj": {
+      "kind": "method",
+      "owner": "com/bitwig/ramona/core/ySf",
+      "name": "ijj",
+      "descriptor": "()Z"
+    },
+    "kJN.init": {
+      "kind": "method",
+      "owner": "kJN",
+      "name": "<init>",
+      "descriptor": "(ILjava/util/Collection;I)V"
+    }
+  },
+  "hooks": [
+    {
+      "id": "slice-declick-enter",
+      "target": "RV.dHm",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "enter",
+        "descriptor": "(Ljava/util/List;LOmQ;LjIm;I)V",
+        "args": [
+          "arg0",
+          "arg1",
+          "arg2",
+          "arg9"
+        ]
+      }
+    },
+    {
+      "id": "slice-declick-fade",
+      "target": "RV.dHm",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "jIm.dHm",
+        "occurrence": 1
+      },
+      "bridge": {
+        "method": "fade",
+        "descriptor": "(LjIm;Ljava/lang/Object;DDDDDD)V",
+        "args": []
+      }
+    },
+    {
+      "id": "slice-declick-nofade",
+      "target": "RV.dHm",
+      "transform": "INSERT_BEFORE_FINAL_RETURN",
+      "bridge": {
+        "method": "noFade",
+        "descriptor": "()V",
+        "args": []
+      }
+    },
+    {
+      "id": "slice-tail-on-import",
+      "target": "jIm.dHm-2",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "created",
+        "descriptor": "(LjIm;LDGz;)LjIm;",
+        "args": [
+          "arg0"
+        ]
+      }
+    },
+    {
+      "id": "slice-tail-on-copy",
+      "target": "jIm.b_",
+      "transform": "INSERT_AT_ENTRY",
+      "bridge": {
+        "method": "copied",
+        "descriptor": "(LjIm;Lcom/bitwig/ramona/core/YQP;)V",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-accept",
+      "target": "asY.mrB",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "accepted",
+        "descriptor": "(Ljava/util/List;)Ljava/util/List;",
+        "args": []
+      }
+    },
+    {
+      "id": "fbeats-menu",
+      "target": "asY.dHm",
+      "transform": "REPLACE_INVOKE",
+      "match": {
+        "opcode": "INVOKEVIRTUAL",
+        "target": "asY.dHm-2",
+        "occurrence": 2
+      },
+      "bridge": {
+        "method": "group",
+        "descriptor": "(LasY;Lddn;Ljava/lang/String;[LkOK;)V",
+        "args": []
+      }
+    },
+    {
+      "id": "fbeats-title",
+      "target": "cVj.h_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "title",
+        "descriptor": "(LMlr;LcVj;Ljava/lang/Object;)LMlr;",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-title-long",
+      "target": "cVj.x3F",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "titleLong",
+        "descriptor": "(LMlr;LcVj;Ljava/lang/Object;)LMlr;",
+        "args": [
+          "this",
+          "arg1"
+        ]
+      }
+    },
+    {
+      "id": "fbeats-button",
+      "target": "cVj.jb_",
+      "transform": "WRAP_OBJECT_RETURN",
+      "returns": "all",
+      "bridge": {
+        "method": "button",
+        "descriptor": "(LMlr;LcVj;)LMlr;",
+        "args": [
+          "this"
+        ]
+      }
+    }
+  ],
+  "helper": {
+    "jar": "helper.jar",
+    "class": "io.github.fatyzzz.slice.SliceHooks"
+  },
+  "opens": [
+    "asY.dHm-2",
+    "com.bitwig.ramona.core.ySf.dHm",
+    "com.bitwig.ramona.core.ySf.ijj",
+    "kJN",
+    "kJN.init"
+  ]
+}
