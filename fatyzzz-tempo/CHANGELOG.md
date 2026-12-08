@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11
+
+- Works on Bitwig 6.2 Beta 1: the mod ships a second build for it (`variants/macos-6.2-Beta-1/`), which Patchbay 0.36.0-dev.17-fz.3 or newer picks on 6.2. The build for 6.1 is unchanged.
+
 ## 0.1.10
 
 - Fixed: a loop whose file name has a wrong BPM ("140BPM" on a loop that plays 110) got the name's tempo. A name's tempo on a loop of up to 30 s is now checked against the audio and dropped only when the loop length and the onsets clearly agree on another tempo.

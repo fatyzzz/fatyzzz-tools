@@ -4,7 +4,7 @@
     "id": "fatyzzz-default-track",
     "name": "Arranger: fatyzzz Default Track",
     "area": "Arranger",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "author": "fatyzzz",
     "description": "Experimental. Every new empty audio or instrument track you add gets the track preset you chose, in the same undo step.",
     "documentation": "readme"
