@@ -7,15 +7,15 @@ show what it offers.
 **What it powers now:** the **F-Beats** stretch mode of **fatyzzz Stretch** (`fatyzzz-slice`). Install that mod to get
 F-Beats in the Stretch mode menu. More native features will be added here.
 
-**Experimental.** Bitwig Studio 6.1 to 6.1.10; the library checks the engine it lands in and stays out (stock Bitwig)
+**Experimental.** Bitwig Studio 6.1 to 6.1.10 and 6.2 Beta 1; the library checks the engine it lands in and stays out (stock Bitwig)
 on any build it doesn't recognise.
 
 | Platform | Status |
 |---|---|
 | macOS, Apple Silicon | ✅ tested live (Bitwig 6.1.7) |
-| macOS, Intel | ⚠️ included, not run live: checked against the engine files of 6.1 to 6.1.10 |
-| Windows x64 | ⚠️ included, not run live: checked against the engine files of 6.1 to 6.1.10 |
-| Linux x64 | ⚠️ included, not run live: checked against the engine files of 6.1 to 6.1.10 |
+| macOS, Intel | ⚠️ included, not run live: checked against the engine files of 6.1 to 6.1.10 and 6.2 Beta 1 |
+| Windows x64 | ⚠️ included, not run live: checked against the engine files of 6.1 to 6.1.10 and 6.2 Beta 1 |
+| Linux x64 | ⚠️ included, not run live: checked against the engine files of 6.1 to 6.1.10 and 6.2 Beta 1 |
 
 "Checked against the engine files" means: for every one of those Bitwig builds the library finds the stretch worker
 it replaces and passes all of its safety checks on the real engine binary, and the sound code gives the same output

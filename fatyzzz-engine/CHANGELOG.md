@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Bitwig 6.2 Beta 1 support: engine maps for macOS (Apple Silicon and Intel), Windows x64 and Linux x64, checked against the 6.2 Beta 1 engine files (not run live yet).
+
 ## 0.1.9
 
 - The F-Beats notices (fatyzzz Stretch missing, unsupported Bitwig version) are now lasting messages in Bitwig's notification centre (top right) instead of short popups.
