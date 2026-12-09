@@ -106,6 +106,7 @@ public class TempoSelfTest {
         check("map late: none placed, all", TempoMap.lateTargets(List.of(src), e -> false).equals(List.of(src)));
         TempoMapTest.run();
         ProjectTempoTest.run();
+        check("PcmFile vs javax.sound " + pcmVsJavax(), pcmVsJavax() == null);
         if (fails > 0) { System.out.println("TEMPO_FAILED " + fails); System.exit(1); }
         double[] none = {};
         check("name 140 on a 16-beat 110 loop is wrong", Tempo.nameWrong(140, 110, "loop length", 8.7386, none, none));
@@ -276,5 +277,39 @@ public class TempoSelfTest {
     static void check(String what, boolean ok) {
         if (!ok) fails++;
         System.out.println((ok ? "ok   " : "FAIL ") + what);
+    }
+
+    /** PcmFile against javax.sound's own decoding of files javax.sound wrote: WAV 16/24/float32 and AIFF 16, stereo. Null when all match. */
+    static String pcmVsJavax() {
+        java.util.Random r = new java.util.Random(7);
+        var le = java.nio.ByteOrder.LITTLE_ENDIAN;
+        try {
+            for (String c : new String[] {"WAVE 16", "WAVE 24", "WAVE 32f", "AIFF 16"}) {
+                int bits = Integer.parseInt(c.replaceAll("\\D", "")), ch = 2, n = 3000, bps = bits / 8;
+                boolean fl = c.endsWith("f"), aiff = c.startsWith("AIFF");
+                byte[] b = new byte[n * ch * bps];
+                r.nextBytes(b);
+                if (fl) for (int i = 0; i < n * ch; i++) java.nio.ByteBuffer.wrap(b).order(le).putFloat(4 * i, (float) r.nextGaussian());
+                var fmt = new javax.sound.sampled.AudioFormat(fl ? javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT
+                        : javax.sound.sampled.AudioFormat.Encoding.PCM_SIGNED, 44100, bits, ch, bps * ch, 44100, aiff);
+                java.io.File f = java.io.File.createTempFile("pcmfile", aiff ? ".aif" : ".wav");
+                f.deleteOnExit();
+                javax.sound.sampled.AudioSystem.write(new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(b), fmt, n),
+                        aiff ? javax.sound.sampled.AudioFileFormat.Type.AIFF : javax.sound.sampled.AudioFileFormat.Type.WAVE, f);
+                float[] want = new float[n * ch], got = new float[n * ch];
+                var asFloat = new javax.sound.sampled.AudioFormat(javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT, 44100, 32, ch, 4 * ch, 44100, false);
+                try (var s = javax.sound.sampled.AudioSystem.getAudioInputStream(asFloat, javax.sound.sampled.AudioSystem.getAudioInputStream(f))) {
+                    java.nio.ByteBuffer.wrap(s.readAllBytes()).order(le).asFloatBuffer().get(want);
+                }
+                try (PcmFile p = PcmFile.open(f)) {
+                    int k = p.read(got, n + 1);
+                    if (p.channels() != ch || p.sampleRate() != 44100 || p.frames() != n || k != n || p.read(got, 1) != 0) return c + ": header/length";
+                    for (int i = 0; i < n * ch; i++) if (Math.abs(got[i] - want[i]) > 1e-6) return c + ": sample " + i + " " + got[i] + " vs " + want[i];
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return e.toString();
+        }
     }
 }

@@ -17,7 +17,7 @@ import java.util.concurrent.CompletableFuture;
 /**
  * Takeover: Bitwig's onset analysis of a file, anN.Gef(File), gets its result from the onset transform
  * (aoD.beI(anN, File, Map), a CompletableFuture of aor that anN caches and hands to every onset feature). We return
- * our detector's aor instead, from samples read with Bitwig's own decoder (BitwigDecoder, ffmpeg/javax as fallback). Anything unexpected (switch off, another transform, decode or detect failure) runs
+ * our detector's aor instead, from samples read with Bitwig's own decoder (BitwigDecoder, WAV/AIFF reader and ffmpeg as fallback). Anything unexpected (switch off, another transform, decode or detect failure) runs
  * Bitwig's own call.
  *
  * <p>Also hides Bitwig's frame around the Transients block when TransientBlock hid the block for notes.

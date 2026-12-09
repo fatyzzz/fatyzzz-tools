@@ -2,8 +2,6 @@ package io.github.fatyzzz.slice.core;
 
 import java.io.File;
 import java.util.regex.Pattern;
-import javax.sound.sampled.AudioFileFormat;
-import javax.sound.sampled.AudioSystem;
 
 /**
  * Is a file a stem (one part of a separated or exported song)? Auto modes keep stems out of Slice: a whole song
@@ -70,10 +68,9 @@ public final class Stems {
 
     /** Frames and sample rate from a WAV/AIFF header, {-1, 0} for anything else. */
     private static long[] format(File f) {
-        try {
-            AudioFileFormat a = AudioSystem.getAudioFileFormat(f);
-            long rate = Math.round(a.getFormat().getSampleRate());
-            return rate > 0 ? new long[] {a.getFrameLength(), rate} : new long[] {-1, 0};
+        try (PcmFile a = PcmFile.open(f)) {
+            long rate = Math.round(a.sampleRate());
+            return rate > 0 ? new long[] {a.frames(), rate} : new long[] {-1, 0};
         } catch (Exception | LinkageError e) {
             return new long[] {-1, 0};
         }

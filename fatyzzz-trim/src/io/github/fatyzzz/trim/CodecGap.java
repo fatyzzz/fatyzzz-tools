@@ -4,9 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
 
 /**
  * Reads the encoder delay a decoder leaves in the audio. Bitwig decodes MP3/AAC with ffmpeg's defaults, which skip
@@ -267,20 +264,15 @@ final class CodecGap {
         return 10 * Math.log10(((c[i + w] - c[i]) / w + 1e-20) / ((c[i] - c[i - w]) / w + 1e-20));
     }
 
-    /** The first frames of a WAV/AIFF (javax.sound), or null for anything else. */
+    /** The first frames of a WAV/AIFF (PcmFile), or null for anything else. */
     static Head head(File f, int ms) {
-        try (AudioInputStream src = AudioSystem.getAudioInputStream(f)) {
-            AudioFormat in = src.getFormat();
-            int ch = in.getChannels(), sr = Math.round(in.getSampleRate()), frames = sr * ms / 1000;
-            AudioFormat fl = new AudioFormat(AudioFormat.Encoding.PCM_FLOAT, in.getSampleRate(), 32, ch, 4 * ch, in.getSampleRate(), false);
-            try (AudioInputStream s = AudioSystem.getAudioInputStream(fl, src)) {
-                byte[] buf = s.readNBytes(frames * 4 * ch);
-                int n = buf.length / (4 * ch);
-                float[][] out = new float[ch][n];
-                java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-                for (int i = 0; i < n; i++) for (int c = 0; c < ch; c++) out[c][i] = bb.getFloat();
-                return n == 0 ? null : new Head(out, sr);
-            }
+        try (PcmFile in = PcmFile.open(f)) {
+            int ch = in.channels(), sr = Math.round(in.sampleRate()), frames = sr * ms / 1000;
+            float[] buf = new float[frames * ch];
+            int n = in.read(buf, frames);
+            float[][] out = new float[ch][n];
+            for (int i = 0; i < n; i++) for (int c = 0; c < ch; c++) out[c][i] = buf[i * ch + c];
+            return n == 0 ? null : new Head(out, sr);
         } catch (Exception e) {
             return null;
         }

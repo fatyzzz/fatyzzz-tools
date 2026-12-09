@@ -1,3 +1,4 @@
+import io.github.fatyzzz.slice.core.PcmFile;
 import io.github.fatyzzz.slice.core.Declick;
 import io.github.fatyzzz.slice.core.Declick.Opts;
 import io.github.fatyzzz.slice.core.Declick.Part;
@@ -91,6 +92,8 @@ public final class SliceSelfTest {
         tails();
         stems();
         stretchNames();
+        check(pcmVsJavax() == null, "PcmFile vs javax.sound: " + pcmVsJavax());
+        pcmHandMade();
         System.out.println("SLICE_OK");
     }
 
@@ -446,5 +449,84 @@ public final class SliceSelfTest {
 
     static void check(boolean ok, String what) {
         if (!ok) throw new AssertionError(what);
+    }
+
+    /** PcmFile against javax.sound's own decoding of files javax.sound wrote: WAV 16/24/float32 and AIFF 16, stereo. Null when all match. */
+    static String pcmVsJavax() {
+        java.util.Random r = new java.util.Random(7);
+        var le = java.nio.ByteOrder.LITTLE_ENDIAN;
+        try {
+            for (String c : new String[] {"WAVE 16", "WAVE 24", "WAVE 32f", "AIFF 16"}) {
+                int bits = Integer.parseInt(c.replaceAll("\\D", "")), ch = 2, n = 3000, bps = bits / 8;
+                boolean fl = c.endsWith("f"), aiff = c.startsWith("AIFF");
+                byte[] b = new byte[n * ch * bps];
+                r.nextBytes(b);
+                if (fl) for (int i = 0; i < n * ch; i++) java.nio.ByteBuffer.wrap(b).order(le).putFloat(4 * i, (float) r.nextGaussian());
+                var fmt = new javax.sound.sampled.AudioFormat(fl ? javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT
+                        : javax.sound.sampled.AudioFormat.Encoding.PCM_SIGNED, 44100, bits, ch, bps * ch, 44100, aiff);
+                java.io.File f = java.io.File.createTempFile("pcmfile", aiff ? ".aif" : ".wav");
+                f.deleteOnExit();
+                javax.sound.sampled.AudioSystem.write(new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(b), fmt, n),
+                        aiff ? javax.sound.sampled.AudioFileFormat.Type.AIFF : javax.sound.sampled.AudioFileFormat.Type.WAVE, f);
+                float[] want = new float[n * ch], got = new float[n * ch];
+                var asFloat = new javax.sound.sampled.AudioFormat(javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT, 44100, 32, ch, 4 * ch, 44100, false);
+                try (var s = javax.sound.sampled.AudioSystem.getAudioInputStream(asFloat, javax.sound.sampled.AudioSystem.getAudioInputStream(f))) {
+                    java.nio.ByteBuffer.wrap(s.readAllBytes()).order(le).asFloatBuffer().get(want);
+                }
+                try (PcmFile p = PcmFile.open(f)) {
+                    int k = p.read(got, n + 1);
+                    if (p.channels() != ch || p.sampleRate() != 44100 || p.frames() != n || k != n || p.read(got, 1) != 0) return c + ": header/length";
+                    for (int i = 0; i < n * ch; i++) if (Math.abs(got[i] - want[i]) > 1e-6) return c + ": sample " + i + " " + got[i] + " vs " + want[i];
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return e.toString();
+        }
+    }
+
+    /** Formats javax.sound doesn't write: AIFF-C sowt and fl32, WAV extensible 24-bit, RF64 float; others must throw IOException. */
+    static void pcmHandMade() {
+        byte[] rate = {0x40, 0x0E, (byte) 0xAC, 0x44, 0, 0, 0, 0, 0, 0}; // 44100 as 80-bit extended
+        check(Arrays.equals(pcm(riff(true, "FORM", 0, "AIFC", "COMM", 22, (short) 1, 2, (short) 16, rate, "sowt",
+                "SSND", 12, 0, 0, new byte[] {(byte) 0xE8, 3, 0x18, (byte) 0xFC})), new float[] {1000 / 32767f, -1000 / 32768f}), "AIFF-C sowt");
+        check(Arrays.equals(pcm(riff(true, "FORM", 0, "AIFC", "COMM", 22, (short) 1, 2, (short) 32, rate, "fl32",
+                "SSND", 16, 0, 0, 0.5f, -0.25f)), new float[] {0.5f, -0.25f}), "AIFF-C fl32");
+        check(Arrays.equals(pcm(riff(false, "RIFF", 0, "WAVE", "fmt ", 40, (short) 0xFFFE, (short) 1, 44100, 44100 * 3, (short) 3, (short) 24,
+                (short) 22, (short) 24, 0, (short) 1, new byte[14], "data", 3, new byte[] {0, 0, 0x40, 0})), new float[] {0x400000 / 8388607f}), "WAV extensible 24");
+        check(Arrays.equals(pcm(riff(false, "RF64", -1, "WAVE", "ds64", 28, 0L, 8L, 2L, 0, "fmt ", 16, (short) 3, (short) 1, 44100, 44100 * 4,
+                (short) 4, (short) 32, "data", -1, 0.5f, -0.25f)), new float[] {0.5f, -0.25f}), "RF64 float");
+        check(pcm(riff(false, "RIFF", 0, "WAVE", "fmt ", 16, (short) 2, (short) 1, 44100, 44100, (short) 1, (short) 4, "data", 2, (short) 0)) == null, "ADPCM refused");
+        check(pcm("not a sound file".getBytes()) == null, "junk refused");
+    }
+
+    /** All samples of a mono file, null on IOException. */
+    static float[] pcm(byte[] file) {
+        try {
+            java.io.File f = java.io.File.createTempFile("pcmfile", ".bin");
+            f.deleteOnExit();
+            java.nio.file.Files.write(f.toPath(), file);
+            try (PcmFile p = PcmFile.open(f)) {
+                float[] x = new float[(int) p.frames()];
+                check(p.read(x, x.length) == x.length && p.sampleRate() == 44100, "PcmFile header");
+                return x;
+            }
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
+    /** Strings as ASCII, numbers in the given byte order, byte arrays as they are. */
+    static byte[] riff(boolean be, Object... v) {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(256).order(be ? java.nio.ByteOrder.BIG_ENDIAN : java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (Object o : v) {
+            if (o instanceof String s) b.put(s.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+            else if (o instanceof Short s) b.putShort(s);
+            else if (o instanceof Integer i) b.putInt(i);
+            else if (o instanceof Long l) b.putLong(l);
+            else if (o instanceof Float x) b.putFloat(x);
+            else b.put((byte[]) o);
+        }
+        return Arrays.copyOf(b.array(), b.position());
     }
 }

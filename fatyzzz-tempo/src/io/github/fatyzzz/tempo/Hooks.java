@@ -503,10 +503,10 @@ public final class Hooks {
 
     /**
      * The transients mod's Source reading the sample with Bitwig's own decoder, or null (AudioDecoder then uses
-     * javax.sound/ffmpeg). Reflection on purpose: transients' finished
+     * its WAV/AIFF reader/ffmpeg). Reflection on purpose: transients' finished
      * helper.jar has its Bitwig names rewritten (bare anN), so tempo can't compile against its signatures.
      */
-    /** Bitwig's decoder for an audio event's sample ref (fRJ, poA.GKF()), or null (javax/ffmpeg then). UI thread. */
+    /** Bitwig's decoder for an audio event's sample ref (fRJ, poA.GKF()), or null (WAV/AIFF reader/ffmpeg then). UI thread. */
     static AudioDecoder.Source refDecoder(Object ref) {
         if (ref == null) return null;
         try {
@@ -517,7 +517,7 @@ public final class Hooks {
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            MOD.log("can't reach fatyzzz Transients' Bitwig decoder, decoding with javax/ffmpeg: " + e);
+            MOD.log("can't reach fatyzzz Transients' Bitwig decoder, decoding with WAV/AIFF reader/ffmpeg: " + e);
         }
         return null;
     }
@@ -534,7 +534,7 @@ public final class Hooks {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             if (!warned) {
                 warned = true;
-                MOD.log("can't reach fatyzzz Transients' Bitwig decoder, decoding with javax/ffmpeg: " + e);
+                MOD.log("can't reach fatyzzz Transients' Bitwig decoder, decoding with WAV/AIFF reader/ffmpeg: " + e);
             }
             return null;
         }

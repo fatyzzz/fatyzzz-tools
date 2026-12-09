@@ -16,8 +16,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.sound.sampled.AudioFileFormat;
-import javax.sound.sampled.AudioSystem;
 
 /**
  * A long file's tempo comes from a few excerpts instead of all of it: a 4-minute song took 0.6..1 s to analyse
@@ -61,13 +59,12 @@ final class Excerpts {
         return x.length == 0 ? 0 : Math.sqrt(e / x.length);
     }
 
-    /** Length in seconds from the header (javax) or ffmpeg's report, -1 when unknown. */
+    /** Length in seconds from the WAV/AIFF header (PcmFile) or ffmpeg's report, -1 when unknown. */
     static double seconds(File f) {
-        try {
-            AudioFileFormat ff = AudioSystem.getAudioFileFormat(f);
-            if (ff.getFrameLength() > 0 && ff.getFormat().getFrameRate() > 0) return ff.getFrameLength() / (double) ff.getFormat().getFrameRate();
+        try (PcmFile ff = PcmFile.open(f)) {
+            if (ff.frames() > 0) return ff.frames() / (double) ff.sampleRate();
         } catch (Exception | LinkageError e) {
-            // not a format javax reads: ask ffmpeg
+            // not a WAV/AIFF PcmFile reads: ask ffmpeg
         }
         try {
             Process p = new ProcessBuilder(AudioDecoder.ffmpeg, "-hide_banner", "-nostdin", "-i", "file:" + f.getAbsolutePath())

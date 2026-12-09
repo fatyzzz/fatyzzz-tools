@@ -13,7 +13,7 @@ import java.io.File;
  * mapping anN.dvk() picks the file actually decoded (the original WAV/FLAC, or the playback.wav Bitwig made with its
  * ffmpeg for every other format) and the native decoder (Wav or FLAC), and Mlq.beI() opens a fresh native frame
  * reader on it. Stock hands the same three values to BitwigVampHost; we read them in-process. Any failure returns
- * null, so AudioDecoder falls back to javax.sound/ffmpeg, with one log line.
+ * null, so AudioDecoder falls back to its WAV/AIFF reader/ffmpeg, with one log line.
  */
 final class BitwigDecoder {
     private BitwigDecoder() {}
@@ -49,7 +49,7 @@ final class BitwigDecoder {
                 return current(ref, sample, file) ? a : null;
             }
         } catch (Exception | LinkageError | AssertionError t) { // LinkageError: a Bitwig build without these names
-            MOD.log("Bitwig's decoder couldn't read " + (src == null ? file : src.Gef()) + ", using ffmpeg/javax instead: " + t);
+            MOD.log("Bitwig's decoder couldn't read " + (src == null ? file : src.Gef()) + ", using WAV/AIFF reader/ffmpeg instead: " + t);
             return null;
         }
     }

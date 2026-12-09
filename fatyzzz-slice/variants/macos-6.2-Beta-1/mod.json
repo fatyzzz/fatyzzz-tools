@@ -4,7 +4,7 @@
     "id": "fatyzzz-slice",
     "name": "Audio Editor: fatyzzz Stretch",
     "area": "Audio Editor",
-    "version": "0.1.10",
+    "version": "0.1.11",
     "author": "fatyzzz",
     "description": "F-Beats: a time-stretch mode for drums and loops, picked in the Inspector under Mode > F-Beats (needs fatyzzz Engine); it follows the onsets, leaves every hit untouched and keeps the low end clean. Also makes Bitwig's Slice mode play without clicks or thumps, adds a per-slice Transient Envelope and Slice to Events with Fades, and picks the stretch mode and Slice tail of new audio by sound type.",
     "documentation": "readme"

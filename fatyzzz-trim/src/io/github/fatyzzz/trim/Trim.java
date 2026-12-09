@@ -220,7 +220,7 @@ public final class Trim {
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            // no Bitwig decoder: AudioDecoder falls back to javax.sound/ffmpeg
+            // no Bitwig decoder: AudioDecoder falls back to its WAV/AIFF reader/ffmpeg
         }
         return null;
     }

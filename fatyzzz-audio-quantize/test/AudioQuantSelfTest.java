@@ -1,3 +1,4 @@
+import io.github.fatyzzz.audioquantize.core.PcmFile;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Grid;
 import io.github.fatyzzz.audioquantize.core.AudioQuantCore.Marker;
@@ -314,6 +315,8 @@ public final class AudioQuantSelfTest {
         slices();
         groove();
         stems();
+        check(pcmVsJavax() == null, "PcmFile vs javax.sound: " + pcmVsJavax());
+        pcmCopies();
         System.out.println("AQ_OK");
     }
 
@@ -543,5 +546,62 @@ public final class AudioQuantSelfTest {
             if (s == null) return dflt;
             try { return Double.parseDouble(s); } catch (NumberFormatException e) { return dflt; }
         }
+    }
+
+    /** PcmFile against javax.sound's own decoding of files javax.sound wrote: WAV 16/24/float32 and AIFF 16, stereo. Null when all match. */
+    static String pcmVsJavax() {
+        java.util.Random r = new java.util.Random(7);
+        var le = java.nio.ByteOrder.LITTLE_ENDIAN;
+        try {
+            for (String c : new String[] {"WAVE 16", "WAVE 24", "WAVE 32f", "AIFF 16"}) {
+                int bits = Integer.parseInt(c.replaceAll("\\D", "")), ch = 2, n = 3000, bps = bits / 8;
+                boolean fl = c.endsWith("f"), aiff = c.startsWith("AIFF");
+                byte[] b = new byte[n * ch * bps];
+                r.nextBytes(b);
+                if (fl) for (int i = 0; i < n * ch; i++) java.nio.ByteBuffer.wrap(b).order(le).putFloat(4 * i, (float) r.nextGaussian());
+                var fmt = new javax.sound.sampled.AudioFormat(fl ? javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT
+                        : javax.sound.sampled.AudioFormat.Encoding.PCM_SIGNED, 44100, bits, ch, bps * ch, 44100, aiff);
+                java.io.File f = java.io.File.createTempFile("pcmfile", aiff ? ".aif" : ".wav");
+                f.deleteOnExit();
+                javax.sound.sampled.AudioSystem.write(new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(b), fmt, n),
+                        aiff ? javax.sound.sampled.AudioFileFormat.Type.AIFF : javax.sound.sampled.AudioFileFormat.Type.WAVE, f);
+                float[] want = new float[n * ch], got = new float[n * ch];
+                var asFloat = new javax.sound.sampled.AudioFormat(javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT, 44100, 32, ch, 4 * ch, 44100, false);
+                try (var s = javax.sound.sampled.AudioSystem.getAudioInputStream(asFloat, javax.sound.sampled.AudioSystem.getAudioInputStream(f))) {
+                    java.nio.ByteBuffer.wrap(s.readAllBytes()).order(le).asFloatBuffer().get(want);
+                }
+                try (PcmFile p = PcmFile.open(f)) {
+                    int k = p.read(got, n + 1);
+                    if (p.channels() != ch || p.sampleRate() != 44100 || p.frames() != n || k != n || p.read(got, 1) != 0) return c + ": header/length";
+                    for (int i = 0; i < n * ch; i++) if (Math.abs(got[i] - want[i]) > 1e-6) return c + ": sample " + i + " " + got[i] + " vs " + want[i];
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return e.toString();
+        }
+    }
+
+    /** One reader in five jars: every copy must match this one but for the package. */
+    static void pcmCopies() {
+        String[] dirs = {"audio-quantize/src/io/github/fatyzzz/audioquantize/core", "slice/src/io/github/fatyzzz/slice/core",
+            "tempo/src/io/github/fatyzzz/tempo/core", "transients/src/io/github/fatyzzz/transients/core", "trim/src/io/github/fatyzzz/trim"};
+        for (String root : new String[] {"", "../"}) {
+            if (!java.nio.file.Files.isDirectory(java.nio.file.Path.of(root + "fatyzzz-slice"))) continue;
+            try {
+                String first = null;
+                for (String d : dirs) {
+                    String s = java.nio.file.Files.readString(java.nio.file.Path.of(root + "fatyzzz-" + d + "/PcmFile.java"));
+                    s = s.substring(s.indexOf(';'));
+                    if (first == null) first = s;
+                    check(s.equals(first), "PcmFile.java in " + d + " differs");
+                }
+                System.out.println("PcmFile.java same in all five mods");
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+            return;
+        }
+        System.out.println("PcmFile.java copy check skipped (run from the repo root)");
     }
 }

@@ -4,7 +4,7 @@
     "id": "fatyzzz-transients",
     "name": "Audio Editor: fatyzzz Transients",
     "area": "Audio Editor",
-    "version": "0.1.10",
+    "version": "0.1.11",
     "author": "fatyzzz",
     "description": "Replaces Bitwig's onset detection with a tunable detector, so onset markers, slicing and audio quantize use better onsets. Tune it in the Inspector with a live preview of the onset count.",
     "documentation": "readme"

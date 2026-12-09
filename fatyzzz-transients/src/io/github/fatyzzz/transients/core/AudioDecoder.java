@@ -12,14 +12,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
 
 /**
  * Decodes an audio file to mono float PCM, streamed straight into a float array (no whole-file byte buffer).
  * A caller can pass a first decoder (Bitwig's own, see BitwigDecoder) that feeds {@link #fromFrames}; when it has none
- * or it gives up, WAV/AIFF up to 30 minutes through javax.sound at the file's rate; anything else, longer or what javax refuses through
+ * or it gives up, WAV/AIFF up to 30 minutes through PcmFile at the file's rate; anything else, longer or what PcmFile refuses through
  * an ffmpeg binary to a raw f32le pipe at 48 kHz, halving the rate whenever the audio passes 30 minutes at the current
  * rate. Onset times are in seconds, so the rate doesn't matter. Callers that ask for it keep the result in a small
  * cache (soft references, at most 256 MB), keyed on path, size and modification time; concurrent decodes of one file
@@ -48,7 +45,7 @@ public final class AudioDecoder {
     /** Bitwig's bundled ffmpeg on macOS; settable for other installs. */
     public static volatile String ffmpeg = "/Applications/Bitwig Studio.app/Contents/MacOS/ffmpeg";
 
-    /** A decoder tried before ours; returns null to fall back to javax.sound/ffmpeg. */
+    /** A decoder tried before ours; returns null to fall back to PcmFile (WAV/AIFF)/ffmpeg. */
     public interface Source {
         Audio decode(File f) throws Exception;
     }
@@ -153,19 +150,10 @@ public final class AudioDecoder {
     }
 
     static Audio javaSound(File f) throws Exception {
-        try (AudioInputStream src = AudioSystem.getAudioInputStream(f)) {
-            AudioFormat in = src.getFormat();
-            long frames = src.getFrameLength();
-            // unknown or long: ffmpeg, whose 48 kHz halves to whole rates
-            if (frames == AudioSystem.NOT_SPECIFIED || frames > MAX_FRAMES) throw new IOException("length");
-            int ch = in.getChannels();
-            AudioFormat fl = new AudioFormat(AudioFormat.Encoding.PCM_FLOAT, in.getSampleRate(), 32, ch, 4 * ch, in.getSampleRate(), false);
-            try (AudioInputStream s = in.getEncoding().equals(AudioFormat.Encoding.PCM_FLOAT) && in.getSampleSizeInBits() == 32
-                    && !in.isBigEndian() ? src : AudioSystem.getAudioInputStream(fl, src)) {
-                Sink k = new Sink((int) frames, Math.round(in.getSampleRate()));
-                k.read(s, ch);
-                return k.audio();
-            }
+        try (PcmFile in = PcmFile.open(f)) {
+            // long: ffmpeg, whose 48 kHz halves to whole rates
+            if (in.frames() > MAX_FRAMES) throw new IOException("length");
+            return fromFrames(in::read, in.channels(), Math.round(in.sampleRate()), in.frames());
         }
     }
 

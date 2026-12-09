@@ -14,8 +14,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
-import javax.sound.sampled.AudioFileFormat;
-import javax.sound.sampled.AudioSystem;
 
 /**
  * Stems: parts of one song that must stay in time with each other, whose leading silence is the arrangement (a part
@@ -234,9 +232,8 @@ final class Batch {
 
     /** Frames and sample rate of a WAV/AIFF from its header, {-1, 0} for anything else. */
     private static long[] format(File f) {
-        try {
-            AudioFileFormat a = AudioSystem.getAudioFileFormat(f);
-            return new long[] {a.getFrameLength(), Math.round(a.getFormat().getSampleRate())};
+        try (PcmFile a = PcmFile.open(f)) {
+            return new long[] {a.frames(), Math.round(a.sampleRate())};
         } catch (Exception | LinkageError e) {
             return new long[] {-1, 0};
         }

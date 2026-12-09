@@ -6,6 +6,7 @@ import com.bitwig.flt.document.core.master.fRJ; // an event's sample ref: tWW() 
 import com.bitwig.samplefile.Mlq;
 import com.bitwig.samplefile.YEs; // native frame reader: MgQ() channels, BBg() rate, Gef() length known, sCA() frames, Gef(float[],int) read
 import io.github.fatyzzz.slice.core.Lf;
+import io.github.fatyzzz.slice.core.PcmFile;
 import io.github.fatyzzz.slice.core.Stretch;
 import io.github.fatyzzz.slice.core.Tail;
 import java.io.File;
@@ -16,14 +17,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
 
 /**
  * The LF view (Lf) of an event's audio file, decoded once on a background thread and kept (soft references). Reads
  * the samples with Bitwig's own native decoder the way fatyzzz-transients does (the file Bitwig actually decodes:
- * the original WAV/FLAC or its playback.wav), javax.sound for WAV/AIFF otherwise. Files over 10 minutes are skipped.
+ * the original WAV/FLAC or its playback.wav), PcmFile for WAV/AIFF otherwise. Files over 10 minutes are skipped.
  */
 final class SliceAudio {
     private SliceAudio() {}
@@ -160,26 +158,26 @@ final class SliceAudio {
     }
 
     private static float[] javaSound(File f, int[] rate) throws Exception {
-        try (AudioInputStream in = AudioSystem.getAudioInputStream(f)) {
-            AudioFormat fm = in.getFormat();
-            long frames = in.getFrameLength();
+        try (PcmFile in = PcmFile.open(f)) {
+            long frames = in.frames();
             if (frames <= 0 || frames > MAX_FRAMES) return null;
-            int ch = fm.getChannels();
-            AudioFormat pcm = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, fm.getSampleRate(), 16, ch, 2 * ch, fm.getSampleRate(), false);
-            try (AudioInputStream s = AudioSystem.getAudioInputStream(pcm, in)) {
-                float[] m = new float[(int) frames];
-                byte[] b = new byte[4096 * 2 * ch];
-                int n = 0;
-                for (int got; (got = s.read(b)) > 0 && n < m.length; ) {
-                    for (int i = 0; i + 2 * ch <= got && n < m.length; i += 2 * ch) {
-                        float v = 0;
-                        for (int c = 0; c < ch; c++) v += (short) ((b[i + 2 * c] & 0xff) | b[i + 2 * c + 1] << 8) / 32768f;
-                        m[n++] = v / ch;
-                    }
+            int ch = in.channels();
+            float[] m = new float[(int) frames], b = new float[4096 * ch];
+            int n = 0;
+            for (int got; (got = in.read(b, 4096)) > 0 && n < m.length; ) {
+                for (int i = 0; i < got && n < m.length; i++) {
+                    float v = 0;
+                    for (int c = 0; c < ch; c++) v += pcm16(b[i * ch + c]);
+                    m[n++] = v / ch;
                 }
-                rate[0] = Math.round(fm.getSampleRate());
-                return n == 0 ? null : java.util.Arrays.copyOf(m, n);
             }
+            rate[0] = Math.round(in.sampleRate());
+            return n == 0 ? null : java.util.Arrays.copyOf(m, n);
         }
+    }
+
+    /** A sample as the 16-bit PCM javax.sound used to give here, over 32768 (exact for 16-bit files). */
+    static float pcm16(float v) {
+        return (short) Math.max(-32768, Math.min(32767, Math.round(v * (v > 0 ? 32767 : 32768)))) / 32768f;
     }
 }
